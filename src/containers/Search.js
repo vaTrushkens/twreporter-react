@@ -155,6 +155,7 @@ function Search() {
       />
       <Layout>
         <FilterPanel
+          apiOrigin={apiOrigin}
           params={params}
           facets={data && data.facets}
           status={status}

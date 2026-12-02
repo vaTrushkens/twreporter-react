@@ -310,9 +310,15 @@ describe('Native search SSR interface', () => {
     })
     assert(html.includes('aria-label="文章篩選"'))
     assert(/<details[^>]*open=""/.test(html))
-    for (const field of ['categories', 'authors', 'tags', 'types']) {
+    for (const field of ['categories', 'authors', 'types']) {
       assert(new RegExp(`<input[^>]*name="${field}"[^>]*checked=""`).test(html))
     }
+    assert(html.includes('aria-label="已選標籤"'))
+    assert(
+      /<input[^>]*role="combobox"[^>]*aria-label="搜尋標籤選項"[^>]*aria-expanded="false"/.test(
+        html
+      )
+    )
     for (const label of [
       '分類：Politics',
       '作者：Writer Name',

@@ -34,7 +34,13 @@ const Panel = styled.details`
   }
 `
 
-export default function FilterPanel({ params, facets, status, onChange }) {
+export default function FilterPanel({
+  params,
+  facets,
+  status,
+  onChange,
+  apiOrigin,
+}) {
   const count = countActiveFilters(params)
   const disclosure = useSearchDisclosure()
   return (
@@ -66,6 +72,7 @@ export default function FilterPanel({ params, facets, status, onChange }) {
             searchable
           />
           <FilterTags
+            apiOrigin={apiOrigin}
             facets={facets}
             selected={params.tags}
             onChange={tags => onChange({ tags })}
@@ -88,4 +95,5 @@ FilterPanel.propTypes = {
   status: PropTypes.oneOf(['idle', 'loading', 'succeeded', 'failed'])
     .isRequired,
   onChange: PropTypes.func.isRequired,
+  apiOrigin: PropTypes.string,
 }

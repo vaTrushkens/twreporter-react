@@ -486,20 +486,30 @@ describe('Native search DOM interactions', () => {
         '12'
       )
     )
+    await act(async () =>
+      host.querySelector('[aria-label="搜尋標籤選項"]').focus()
+    )
     assert(
-      checkbox('tags', 'environment').parentElement.textContent.includes('12')
+      Array.from(
+        host.querySelectorAll('[aria-label="標籤建議"] [role="option"]')
+      )
+        .find(option => option.textContent.startsWith('Environment'))
+        .textContent.includes('12')
     )
   })
 
-  it('supports OR tags, author lookup and local tag lookup without API requests', async () => {
+  it('supports OR tag choices from facets and local author lookup without discovery requests', async () => {
     const { history, calls } = await mount({ tags: ['health'] })
-    await change(
-      host.querySelector('[aria-label="搜尋標籤選項"]'),
-      'environment'
+    await act(async () =>
+      host.querySelector('[aria-label="搜尋標籤選項"]').focus()
     )
     assert.strictEqual(calls(), 1)
-    assert(checkbox('tags', 'health'))
-    await click(checkbox('tags', 'environment'))
+    assert(host.querySelector('[aria-label="已選標籤"]'))
+    await click(
+      Array.from(
+        host.querySelectorAll('[aria-label="標籤建議"] [role="option"]')
+      ).find(option => option.textContent.startsWith('Environment'))
+    )
     assert.deepStrictEqual(parseSearchQuery(history.location.search).tags, [
       'environment',
       'health',
@@ -657,12 +667,11 @@ describe('Native search DOM interactions', () => {
     await act(async () => {
       history.push('/search?q=pending&tag=environment')
     })
-    assert(checkbox('tags', 'environment').checked)
-    assert(!checkbox('tags', 'environment').disabled)
-    assert(
-      !checkbox('tags', 'environment').parentElement.querySelector('small')
-    )
-    await click(host.querySelector('[aria-label="移除標籤：environment"]'))
+    const chip = host.querySelector('[aria-label="已選標籤"]')
+    assert(chip)
+    assert(!chip.querySelector('button').disabled)
+    assert(!chip.querySelector('small'))
+    await click(chip.querySelector('button'))
     assert.deepStrictEqual(parseSearchQuery(history.location.search).tags, [])
     await act(async () => {
       pending.resolve(result({ q: 'pending' }))

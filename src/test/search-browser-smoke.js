@@ -279,6 +279,67 @@ async function main() {
       }
     )
     await check(
+      'real tag lookup supports keyboard selection, URL updates and removal',
+      async () => {
+        const response = await fetch(
+          `${apiOrigin}/v2/search?q=${encodeURIComponent('台灣')}`
+        )
+        const payload = await response.json()
+        const chosen = payload.data.facets.tags.find(tag => tag.count > 0)
+        assert(chosen, 'The mock search needs at least one matching tag')
+        await go('?q=台灣&sort=oldest&page=2')
+        await page.click('aside summary')
+        const tagInput = '[aria-label="搜尋標籤選項"]'
+        assert.strictEqual(
+          await page.$eval(tagInput, node => node.getAttribute('role')),
+          'combobox',
+          'Reload fresh dev assets before testing tag autocomplete'
+        )
+        const requestStart = requests.length
+        await page.focus(tagInput)
+        // Exact ID lookup is deterministic even when dictionary names are duplicated.
+        await page.type(tagInput, chosen.id)
+        await page.waitForSelector('[aria-label="標籤建議"] [role="option"]')
+        await page.keyboard.press('ArrowDown')
+        assert(
+          await page.$eval(tagInput, node =>
+            Boolean(node.getAttribute('aria-activedescendant'))
+          )
+        )
+        await page.screenshot({
+          path: path.join(screenshots, 'mobile-tags.png'),
+        })
+        await page.keyboard.press('Enter')
+        await page.waitForFunction(
+          id =>
+            new URLSearchParams(window.location.search)
+              .getAll('tag')
+              .includes(id),
+          {},
+          chosen.id
+        )
+        await ready()
+        assert(
+          requests
+            .slice(requestStart)
+            .some(url => new URL(url).pathname === '/v2/search/tags')
+        )
+        assert.strictEqual(
+          new URL(page.url()).searchParams.get('sort'),
+          'oldest'
+        )
+        assert.strictEqual(new URL(page.url()).searchParams.get('page'), null)
+        assert((await countCards()) > 0)
+        await page.click(
+          '[aria-label="標籤篩選"] [aria-label="已選標籤"] button'
+        )
+        await page.waitForFunction(
+          () => !new URLSearchParams(window.location.search).has('tag')
+        )
+        await ready()
+      }
+    )
+    await check(
       'real title suggestions support keyboard selection and safe ARIA',
       async () => {
         const response = await fetch(

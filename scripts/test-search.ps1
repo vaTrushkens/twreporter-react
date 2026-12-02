@@ -100,6 +100,7 @@ try {
   $dom = $mocha + @('--require', './src/test/setup-search-dom.js', '--require', '@babel/register', '--reporter', $Reporter)
   $results += Invoke-TestSuite -Name 'UI' -DockerArguments ($dom + 'src/components/search/search-interactions.test.js')
   $results += Invoke-TestSuite -Name 'Discovery' -DockerArguments ($dom + 'src/components/search/search-discovery.test.js')
+  $results += Invoke-TestSuite -Name 'AdvancedFilters' -DockerArguments ($dom + 'src/components/search/search-filters-advanced.test.js')
 
   if ($Browser) {
     $browserArguments = @('compose', '-f', 'compose.dev.yaml', 'exec', '-T', '-e', "SEARCH_BROWSER_HTTP_URL=$BrowserHttpUrl", 'dev', 'node', 'src/test/search-browser-smoke.js')

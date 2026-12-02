@@ -312,8 +312,22 @@ ReactDOM/Helmet: не объединяй эту команду с серверн
 дедупликация и лимит подсказок, запись/выбор/удаление истории, отказ storage,
 ошибка удаления, события другой вкладки и logout. Подмена только axios.get;
 валидация API-клиента настоящая. Серверы не нужны, внешних запросов нет.
-Каждый из двух DOM-файлов запускай отдельно: после своего набора он закрывает
+Каждый DOM-файл запускай отдельно: после своего набора он закрывает
 jsdom и восстанавливает globals. Не объединяй их в одну команду Mocha.
+
+DOM-набор расширенных фильтров — отдельный процесс:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-filters-advanced.test.js
+
+Этап 11: 26 проверок tag autocomplete, 0 упало. API-клиент/валидация настоящие,
+подменяется только axios.get. Проверяются mount без запроса, локальные подсказки
+пустого draft, 1 Unicode-символ/300ms, IME, отмена таймера/transport, поздние ответы,
+смена origin/unmount, клавиатура/ARIA/scroll, pointer, удаление выбранных нулевых
+и неизвестных тегов, лимит20, дедупликация/лимит предложений, ошибка/невалидный
+API/no-match, безопасный текст, prototype-like IDs и изоляция подписей по origin.
+Интеграция с Search проверяет URL/page reset, сохранение других условий,
+back и отсутствие записей истории при выборе фильтра. Браузер и серверы не нужны.
+Общий runner теперь запускает 227+32+23+26 = 308 тестов, 0 упало.
 
 Чистые проверки истории отдельно:
 
@@ -325,8 +339,8 @@ Redux AUTH_CLEAR и наблюдение смены аккаунта. Эти т�
 
 Проверки без автоматического исправления:
 
-    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/hooks/use-search-disclosure.js src/utils/media-query.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js
-    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/hooks/use-search-disclosure.js src/utils/media-query.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js README.md AGENTS.md
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/hooks/use-search-tags.js src/hooks/use-search-disclosure.js src/utils/media-query.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/hooks/use-search-tags.js src/hooks/use-search-disclosure.js src/utils/media-query.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js README.md AGENTS.md
 
 ESLint: 0 ошибок; в существующих src/app.js и topic/search-box.js остаются
 два предупреждения import/no-named-as-default. React предупреждает о defaultProps
@@ -363,10 +377,13 @@ Generic Pagination не переиспользован: здесь нужны с
 с rel=prev/next, а не кликабельные div.
 
 Панель FilterPanel подключена: категории, writers, теги, тип и даты. Фасеты
-берутся из текущей выдачи API, не из карточек страницы. Авторы и теги имеют
-локальный поиск по возвращённым фасетам, не удалённое автодополнение;
-lookup endpoints API для этого не вызываются. Выбранные значения остаются
-доступными для снятия, лимит — 20 значений в группе. Пока данных нет,
+берутся из текущей выдачи API, не из карточек страницы. Авторы имеют локальный
+поиск по возвращённым фасетам. Теги — combobox с chips и удалённым getTags:
+от 1 символа через 300ms, пустой focused draft использует текущие facets без
+HTTP; ArrowUp/Down/Enter/Escape, IME, отмена и защита от старых ответов.
+Глобальные lookup counts не показываются как counts текущих результатов.
+Выбранные значения остаются доступными для снятия, лимит — 20 в группе.
+Пока данных нет,
 счётчики неизвестны, а не равны нулю. ActiveFilters снимает отдельные условия;
 сброс всех фильтров сохраняет q и sort. Изменение условий сбрасывает page.
 DateRangePicker применяет относительный период сразу; абсолютные даты —
@@ -416,7 +433,8 @@ SSR-процесс; при таком симптоме нужен согласо
     powershell -NoProfile -File .\scripts\test-search.ps1 -Reporter dot
 
 Это обёртка над Docker Compose: Node/Yarn/Mocha выполняются только внутри
-контейнеров. Server, UI и Discovery — отдельные процессы; не объединяй DOM-файлы.
+контейнеров. Server, UI, Discovery и AdvancedFilters — отдельные процессы;
+не объединяй DOM-файлы.
 По умолчанию dev-серверы и браузер не нужны, зависимости должны быть уже установлены.
 Скрипт показывает полный вывод и итоговую таблицу с counts/status/seconds, сохраняет
 логи наборов и results.json в новую папку search-tests-\* в Windows TEMP. Репозиторий
@@ -445,6 +463,14 @@ Chrome debugging endpoint (см. следующий раздел):
 наборы. Без endpoint -Browser возвращает 2. PowerShell Parser ошибок не нашёл.
 
 ### Сквозной браузерный smoke поиска
+
+Этап 11 добавляет 12-й сценарий: настоящий tag lookup по ID, keyboard selection,
+URL/sort/page reset и удаление chip. Расширенная версия пока не проверена в
+Chrome: работающий Webpack отдаёт старый search chunk без use-search-tags.
+Пользователь разрешил restart dev, но выполнение команды заблокировала среда;
+перезапуск не состоялся, обход ограничения не выполнялся. Перед этим smoke нужен
+ручной перезапуск dev. Успешные 11 сценариев ниже относятся к предыдущей версии.
+Новая production-сборка на этапе 11 не запускалась.
 
 Файл src/test/search-browser-smoke.js запускается обычным Node 24 в работающем
 контейнере. Использует установленный Puppeteer и подключается к уже запущенному

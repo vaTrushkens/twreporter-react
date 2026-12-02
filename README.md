@@ -74,10 +74,15 @@ supports draft input with IME composition, safe text highlighting, sorting,
 Filter controls cover categories, writers, tags, content types and publication
 dates. Selections update the URL immediately and reset the page; values within a
 group use OR, groups use AND. Counts come from API facets before pagination and
-exclude their own group's filter. Authors/tags have local lookup within the
-returned facet lists, not remote autocomplete. Selected values remain removable
-with zero results. Active chips support individual removal and clearing all
-filters while retaining the query and sort.
+exclude their own group's filter. Authors have local lookup within the returned
+facets. Tags use a multi-value combobox with removable chips and remote dictionary
+suggestions through `/v2/search/tags`: from one character, after a 300 ms debounce,
+with IME and ArrowUp/Down/Enter/Escape support. Empty focused input uses the current
+facet tags without HTTP. Lookup failures do not break results; stale requests are
+cancelled/ignored. Dictionary counts are never displayed as current result counts.
+Selected values remain removable with zero results; each group allows at most 20.
+Active chips support individual removal and clearing all filters while retaining
+the query and sort.
 
 Relative date presets apply immediately; absolute dates are a draft until Apply.
 Invalid/reversed ranges show an error without changing the URL. Dates are inclusive
@@ -155,8 +160,9 @@ installed:
 powershell -NoProfile -File .\scripts\test-search.ps1
 ```
 
-The wrapper runs the 227 server, 32 UI and 23 discovery tests in three separate
-Docker/Mocha processes. No host Node/Yarn, dev servers or browser are required.
+The wrapper runs 227 server, 32 UI, 23 discovery and 26 advanced-filter tests
+(**308 total**) in four separate Docker/Mocha processes. No host Node/Yarn, dev
+servers or browser are required.
 It streams the test output, then prints a table of passed/failed counts, status
 and elapsed seconds for each suite. All suites run even when an earlier one
 fails. Logs and `results.json` are saved as UTF-8 in a new Windows temporary
@@ -188,12 +194,13 @@ Native search SSR and DOM interaction checks (run separately):
 docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/containers/Search.test.js
 docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-interactions.test.js
 docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-discovery.test.js
+docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-filters-advanced.test.js
 ```
 
 The SSR suite has 24 tests, including a real HTTP request through the store,
 data-loader and application rendering middleware (API responses and asset metadata
-are fixtures). The DOM suites have 32 search/filter/accessibility tests and 23 discovery/history
-tests and use the existing jsdom dependency; they do not download or launch a
+are fixtures). The DOM suites have 32 search/filter/accessibility, 23 discovery/history
+and 26 tag autocomplete tests and use the existing jsdom dependency; they do not download or launch a
 browser. Each DOM file must run in its own process with the bootstrap required
 before ReactDOM/Helmet imports, separate from server-only tests. Discovery tests
 replace only the HTTP transport, keeping the API adapter/validation real.
@@ -219,8 +226,13 @@ docker compose -f compose.dev.yaml exec -T -e SEARCH_BROWSER_HTTP_URL=http://hos
 The runner creates and closes its own incognito context, never accesses normal
 browser history, and blocks external network requests. SSR and local API requests
 are real, except for one deliberately injected client-side HTTP 503 used to check
-retry; long history is synthetic. On 2026-12-02, **11 scenarios passed, 0 failed**,
-including a rerun after the production build and dev restart. Screenshots are
+retry; long history is synthetic. Before the tag-autocomplete extension, **11 scenarios
+passed, 0 failed** on 2026-12-02, including a rerun after the production build and
+dev restart. The runner now contains a twelfth scenario for real tag lookup,
+keyboard selection and chip removal. This extended version is not yet browser
+verified: Webpack is serving the older search chunk, and the requested restart
+was blocked by the execution environment. Restart dev manually before running it.
+Screenshots are
 written to a new container `/tmp/search-browser-smoke-*` directory printed by the
 runner; they are not committed. This is not a pixel-baseline test, an exhaustive
 accessibility audit, a production API check, or validation of every app page.
