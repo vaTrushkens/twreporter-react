@@ -240,6 +240,8 @@ export default function getRoutes() {
     },
     {
       component: loadablePages.search,
+      exact: true,
+      loadData: dataLoaders.loadSearchPageData,
       path: routesConst.searchPage.path,
     },
     {

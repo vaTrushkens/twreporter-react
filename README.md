@@ -67,7 +67,12 @@ are marked `meta.demo: true` and use `Cache-Control: no-store`.
 
 For example, after starting/restarting the environment, open
 <http://localhost:8080/v2/search?type=photo> to inspect the JSON response.
-The search page still uses Google CSE at this implementation stage.
+The search page still displays Google CSE at this implementation stage, but its
+SSR loader now prefetches search data into the Redux cache. Rendering native result
+cards is a separate upcoming step. `/search` requires `/v2/search` at the configured
+API origin: upstream errors redirect to `/error/500`, not to a mock fallback.
+The local testing server supplies that endpoint; a production backend still needs
+to implement it before this change can be deployed.
 
 `src/api/search.js` provides the browser/SSR client. Pass the current Redux
 `origins.api` as `apiOrigin`; there is no automatic production-to-mock fallback.

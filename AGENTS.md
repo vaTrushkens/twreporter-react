@@ -211,7 +211,8 @@ TTL/LRU, дедупликация, отмена, гонки ответов и с
 - store.actions.fetchSearch(params, { force }) возвращает Promise с данными
   либо отклоняет его при ошибке/отмене. params — нормализуемое внутреннее
   состояние, не query string. URL остаётся источником применённых критериев;
-  интерфейс и SSR-загрузчик будут подключены следующими этапами.
+  SSR-загрузчик подключён через src/data-loaders/search-page.js,
+  интерфейс будет подключён следующим этапом.
 - Кэш выдач — 60 секунд, максимум 20 записей, вытеснение LRU. Ошибки не
   кэшируются как успешные ответы. При неудачном обновлении старые данные
   могут остаться: интерфейс обязан учитывать status и error.
@@ -221,6 +222,39 @@ TTL/LRU, дедупликация, отмена, гонки ответов и с
 - Токены отмены и Promise хранятся отдельно для каждого store, не в Redux.
   После переноса SSR-состояния незавершённые запросы сбрасываются, готовый
   кэш сохраняется. История аккаунта и браузерное хранилище пока не подключены.
+
+### Тесты SSR-загрузки поиска
+
+Запуск новых тестов:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/data-loaders/search-page.test.js
+
+Полный набор:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter dot src/data-loaders/search-page.test.js src/redux/create-store.test.js src/redux/search.test.js src/mock-api/search.test.js src/api/search.test.js src/utils/search-content.test.js src/utils/local-search.test.js src/utils/search-query.test.js src/utils/jai-popup.test.js
+
+Проверено: 190 тестов прошли, 0 упало (21 новый и 169 предыдущих).
+Тестируются реальные маршруты и data-loader middleware, нормализация URL,
+ожидание API до продолжения SSR, пустая выдача, адаптация ошибок, изоляция
+store и повторное использование кэша после передачи клиенту. Отдельный
+HTTP-тест поднимает временный mock API на loopback-порту и закрывает его.
+Проверен перенос спецсимволов через существующий HTML-компонент, включая
+невозможность закрыть Redux script строкой из запроса. Этот тест не проверяет
+отображение карточек в Search: интерфейс пока остаётся Google CSE.
+Браузер, dev-серверы и сборка для этих тестов не нужны.
+
+Проверки без автоматического исправления:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/data-loaders/search-page.js src/data-loaders/search-page.test.js src/data-loaders/index.js src/routes.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/data-loaders/search-page.js src/data-loaders/search-page.test.js src/data-loaders/index.js src/routes.js README.md AGENTS.md
+
+/search теперь загружает публичные результаты в request-local store до SSR.
+Маршрут exact: вложенные неизвестные пути не запускают загрузчик поиска.
+История запросов при SSR не записывается. Ошибки API, включая upstream 404,
+адаптируются к payload.error.statusCode: 500 для существующего middleware;
+они не означают отсутствие страницы /search. Пустая выдача — успех.
+Необходим доступный endpoint /v2/search у настроенного origins.api:
+production API в этом репозитории не реализован, fallback на mock отсутствует.
 
 ### Ограничения стандартных команд
 
