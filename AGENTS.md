@@ -47,6 +47,9 @@
 - DEV_HOST=localhost используется в адресах ресурсов для браузера.
 - DEV_BIND_HOST=0.0.0.0 задаёт адрес прослушивания Webpack.
 - Изменения исходников в контейнере видны в рабочей папке компьютера.
+- Mock API запускается без наблюдения за исходниками. После изменений
+  src/testing-server.js или его модулей нужен перезапуск окружения;
+  не выполняй его без согласования и не запускай второй экземпляр на тех же портах.
 - Если порт занят, сначала выясни владельца. Не останавливай
   посторонние службы и контейнеры без согласования.
 - При смене внешнего порта API проверь также адрес API для браузера.
@@ -143,6 +146,37 @@ API, Redux и интерфейс эти команды пока не прове�
   При сортировке popular неизвестные значения идут после известных.
 - Время чтения — оценка: 400 иероглифов Han/мин плюс 200 остальных слов/мин.
   Результат помечен demo, а длительность чтения — как приблизительная.
+
+### Тесты mock API и клиента поиска
+
+Запуск без dev-серверов и браузера:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/mock-api/search.test.js src/api/search.test.js
+
+В составе полного набора проверок:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/mock-api/search.test.js src/api/search.test.js src/utils/search-content.test.js src/utils/local-search.test.js src/utils/search-query.test.js src/utils/jai-popup.test.js
+
+Полный набор проверен: 135 тестов прошли, 0 упало
+(31 тест API/клиента и 104 теста предыдущих этапов).
+Тесты Express используют временные порты на 127.0.0.1 внутри тестового
+контейнера и закрывают серверы после завершения. Внешние HTTP-запросы
+в тестах клиента перехватываются nock. Работающий сервис на 8080 не используется.
+
+Проверка кода и форматирования без автоматического исправления:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/constants/search.js src/testing-server.js src/mock-api/search.js src/mock-api/search.test.js src/api/search.js src/api/search.test.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/constants/search.js src/testing-server.js src/mock-api/search.js src/mock-api/search.test.js src/api/search.js src/api/search.test.js README.md AGENTS.md
+
+ESLint проходит без ошибок; в существующем коде src/testing-server.js
+остаются два предупреждения import/no-named-as-default-member.
+
+Mock endpoints /v2/search, /filters, /authors, /tags, /suggestions и /popular
+подключены только в testing-server. Подсказки берутся из заголовков;
+популярные запросы — фиксированные примеры с source: demo-fixture.
+Ошибки возвращаются JSON, а не redirect на HTML-страницу. История аккаунта,
+Redux и поисковый интерфейс на этом этапе не подключены. Клиент получает
+apiOrigin явно; автоматического fallback на mock при ошибке production API нет.
 
 ### Ограничения стандартных команд
 

@@ -34,6 +34,56 @@ Install [Node.js](https://nodejs.org/en/) v24.22.1. With nvm, run `nvm use`.
 
 `make dev`
 
+# Local search mock API (Docker)
+
+For the Windows/Docker development setup, run from the repository root:
+
+```powershell
+docker compose -f compose.dev.yaml up
+```
+
+The mock API is available at `http://localhost:8080`. If it was already running
+before the search endpoints were added, stop the foreground Compose session with
+Ctrl+C and start it again. The mock API process does not reload source changes;
+do not start a second copy on the same ports. Dependencies stay in the Docker volume.
+
+These read-only endpoints are mounted **only in the testing server**, not in the
+production application:
+
+| GET endpoint                   | Response data                                               |
+| ------------------------------ | ----------------------------------------------------------- |
+| `/v2/search?q=...&page=1`      | Up to 10 cards, exact totals and facets                     |
+| `/v2/search/filters`           | Category and content-type dictionaries                      |
+| `/v2/search/authors?q=...`     | Up to 20 authors matching a name or exact ID                |
+| `/v2/search/tags?q=...`        | Up to 20 tags matching a name or exact ID                   |
+| `/v2/search/suggestions?q=...` | Up to 8 unique title suggestions, from 3 Unicode characters |
+| `/v2/search/popular`           | Fixed example queries, **not measured popularity**          |
+
+Success responses use `{ status: 'success', data: ... }`. Search data contains
+`records`, `meta` and `facets`; records use camelCase field names. Lookup totals
+count all matching values, before the limit. Author/tag lookups are global
+published-content dictionaries, independent of article filters. Mock responses
+are marked `meta.demo: true` and use `Cache-Control: no-store`.
+
+For example, after starting/restarting the environment, open
+<http://localhost:8080/v2/search?type=photo> to inspect the JSON response.
+The search page still uses Google CSE at this implementation stage.
+
+`src/api/search.js` provides the browser/SSR client. Pass the current Redux
+`origins.api` as `apiOrigin`; there is no automatic production-to-mock fallback.
+The client validates response shapes, uses an 8-second timeout, and accepts Axios
+`cancelToken` in method options. Account history and authentication are not yet
+implemented by this API.
+
+To run the API tests without starting the development servers:
+
+```powershell
+docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/mock-api/search.test.js src/api/search.test.js
+```
+
+Tests use temporary loopback ports inside the test container, close them afterwards,
+and mock external HTTP requests. They do not use or restart the service on port 8080.
+
 # Build docker image
 
 ```

@@ -12,6 +12,7 @@ import {
 import { mockTagsResponse } from './mock-data/tags'
 import mockPosts from './mock-data/posts'
 import mockIndexPage from './mock-data/index-page'
+import createMockSearchRouter from './mock-api/search'
 // lodash
 import get from 'lodash/get'
 const _ = {
@@ -52,6 +53,8 @@ router.use((req, res, next) => {
   console.log(req.method, req.url) // eslint-disable-line no-console
   next()
 })
+
+router.use('/search', createMockSearchRouter())
 
 router.route(`/${apiEndpoints.posts}/:slug`).get((req, res) => {
   const slug = req.params.slug
