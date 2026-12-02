@@ -12,6 +12,7 @@ import HighlightedText from '../components/search/HighlightedText'
 import SortDropdown from '../components/search/SortDropdown'
 import FilterPanel from '../components/search/FilterPanel'
 import ActiveFilters from '../components/search/ActiveFilters'
+import SearchHistory from '../components/search/SearchHistory'
 import {
   getFacetOptions,
   countActiveFilters,
@@ -104,6 +105,32 @@ describe('Native search SSR interface', () => {
     assert(html.includes('aria-label="搜尋關鍵字"'))
     assert(html.includes('name="q"'))
     assert(!/cse\.google|gcse:|gsc-search-box/.test(html))
+  })
+
+  it('renders a closed accessible combobox without reading history or requesting suggestions in SSR', async () => {
+    assert.strictEqual(typeof window, 'undefined')
+    const { html, store } = await renderPage({ q: 'climate' })
+    assert(html.includes('role="combobox"'))
+    assert(html.includes('aria-autocomplete="list"'))
+    assert(html.includes('aria-expanded="false"'))
+    assert(!html.includes('role="listbox"'))
+    assert(!html.includes('aria-label="近期搜尋"'))
+    assert(!JSON.stringify(store.getState()).includes('search-history'))
+  })
+
+  it('escapes local-history query text and explicitly labels its local-only scope', () => {
+    const html = renderToStaticMarkup(
+      <SearchHistory
+        queries={['<img src=x onerror=alert(1)>']}
+        available
+        onSelect={() => {}}
+        onRemove={() => {}}
+        onClear={() => {}}
+      />
+    )
+    assert(html.includes('&lt;img'))
+    assert(!html.includes('<img'))
+    assert(html.includes('不會同步至帳號伺服器'))
   })
 
   it('uses lazy, dimensioned thumbnails and does not send query referrers', async () => {

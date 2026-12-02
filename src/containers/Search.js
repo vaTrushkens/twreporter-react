@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useHistory, useLocation } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
@@ -22,6 +22,9 @@ import SearchResults from '../components/search/SearchResults'
 import SortDropdown from '../components/search/SortDropdown'
 import FilterPanel from '../components/search/FilterPanel'
 import ActiveFilters from '../components/search/ActiveFilters'
+import SearchHistory from '../components/search/SearchHistory'
+import useSearchHistory from '../hooks/use-search-history'
+import { getSearchHistoryScope } from '../utils/search-history'
 
 const Container = styled.main`
   max-width: 1130px;
@@ -60,11 +63,14 @@ function Search() {
   const location = useLocation()
   const history = useHistory()
   const dispatch = useDispatch()
+  const [queryVersion, setQueryVersion] = useState(0)
   const params = useMemo(() => parseSearchQuery(location.search), [
     location.search,
   ])
   const key = getSearchCacheKey(params)
   const apiOrigin = useSelector(state => state.origins.api)
+  const historyScope = useSelector(state => getSearchHistoryScope(state.auth))
+  const recent = useSearchHistory(historyScope)
   const search = useSelector(selectSearchState)
   // Select by URL, not just activeKey: back/forward must never show another query's cards.
   const data = useSelector(state => selectSearchData(state, params))
@@ -81,6 +87,12 @@ function Search() {
     const nextSearch = serializeSearchQuery(next)
     if (nextSearch !== location.search)
       history.push({ pathname: '/search', search: nextSearch })
+  }
+  const submitQuery = q => {
+    // Selecting the current URL query from history must also replace an unsent draft.
+    setQueryVersion(version => version + 1)
+    recent.record(q)
+    navigate({ q, page: 1 })
   }
   const retry = () => {
     dispatch(fetchSearch(params, { force: true })).catch(() => {})
@@ -111,7 +123,20 @@ function Search() {
         ]}
       />
       <h1>搜尋文章</h1>
-      <SearchBox value={params.q} onSearch={q => navigate({ q, page: 1 })} />
+      <SearchBox
+        value={params.q}
+        onSearch={submitQuery}
+        resetVersion={queryVersion}
+        apiOrigin={apiOrigin}
+      />
+      <SearchHistory
+        queries={recent.queries}
+        available={recent.available}
+        error={recent.error}
+        onSelect={submitQuery}
+        onRemove={recent.remove}
+        onClear={recent.clear}
+      />
       <ActiveFilters
         params={params}
         facets={data && data.facets}

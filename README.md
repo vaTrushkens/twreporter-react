@@ -83,8 +83,28 @@ Relative date presets apply immediately; absolute dates are a draft until Apply.
 Invalid/reversed ranges show an error without changing the URL. Dates are inclusive
 Taipei calendar days, and either bound can be omitted. Filters use a native
 collapsible panel, placed above results below desktop width. Browser visual/mobile
-verification is still pending. Suggestions and search history are not connected
-to the UI yet.
+verification is still pending.
+
+Focus the search field to load title suggestions from 3 Unicode characters with a
+300 ms debounce, or popular queries for an empty draft. Arrow keys/Enter select,
+Escape/blur close the list, and IME composition does not submit intermediate text.
+Typing does not change the applied URL. Requests are cancelled on text/origin
+changes, blur or unmount; stale replies cannot replace current options. Mock popular
+queries are labeled demonstration examples, not measured popularity.
+
+Recent searches store at most 10 normalized, case-insensitively deduplicated query
+strings in this browser. Only explicit submit/selection records a query; SSR, direct
+URL visits, filters and back/forward do not. History supports selection, individual
+removal and clearing, and listens for changes from other tabs. Storage failures do
+not break search: unavailable storage falls back to page-local memory, and a failed
+persistent deletion is explicitly reported.
+
+Guest history and histories keyed by the existing Redux account ID are separate;
+pending/unknown authenticated identities cannot access guest history. The browser
+entrypoint clears the previous account key on observed Redux logout/account changes,
+even outside `/search`. This is local privacy hygiene, not encrypted storage, server
+authorization or cross-device account history. No history endpoint was added and no
+local history is serialized into SSR/Redux state.
 
 `/search` requires `/v2/search` at the configured API origin: upstream errors
 redirect to `/error/500`, not to a mock fallback. The local testing server supplies
@@ -113,14 +133,18 @@ Native search SSR and DOM interaction checks (run separately):
 ```powershell
 docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/containers/Search.test.js
 docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-interactions.test.js
+docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-discovery.test.js
 ```
 
-The SSR suite has 22 tests, including a real HTTP request through the store,
+The SSR suite has 24 tests, including a real HTTP request through the store,
 data-loader and application rendering middleware (API responses and asset metadata
-are fixtures). The DOM suite has 24 tests and uses the existing jsdom dependency;
-it does not download or launch a browser. Its bootstrap must be required before
-ReactDOM/Helmet imports, in a separate process from server-only tests. See
-[AGENTS.md](AGENTS.md) for the complete search/popup regression command.
+are fixtures). The DOM suites have 24 search/filter tests and 23 discovery/history
+tests and use the existing jsdom dependency; they do not download or launch a
+browser. Each DOM file must run in its own process with the bootstrap required
+before ReactDOM/Helmet imports, separate from server-only tests. Discovery tests
+replace only the HTTP transport, keeping the API adapter/validation real.
+The complete server regression also includes 13 pure history/privacy tests. See
+[AGENTS.md](AGENTS.md) for the full command.
 
 # Build docker image
 

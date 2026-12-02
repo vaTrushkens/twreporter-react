@@ -1,5 +1,6 @@
 /* global describe, it, beforeEach, afterEach, after */
 import assert from 'assert'
+import nock from 'nock'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Simulate } from 'react-dom/test-utils'
@@ -61,6 +62,8 @@ const deferred = () => {
 describe('Native search DOM interactions', () => {
   let host, root
   beforeEach(() => {
+    nock.disableNetConnect()
+    window.localStorage.clear()
     host = document.createElement('div')
     document.body.appendChild(host)
     root = createRoot(host)
@@ -70,6 +73,8 @@ describe('Native search DOM interactions', () => {
       root.unmount()
     })
     host.remove()
+    nock.cleanAll()
+    nock.enableNetConnect()
   })
   after(() => restoreSearchTestDom())
 

@@ -11,6 +11,7 @@ import hashLinkScroll from './utils/hash-link-scroll'
 import loggerFactory from './logger'
 import releaseBranchConsts from '@twreporter/core/lib/constants/release-branch'
 import createStore from './redux/create-store'
+import { watchSearchHistoryAuth } from './utils/search-history'
 import '@material-symbols/font-400/outlined.css'
 import 'swiper/swiper.min.css'
 import { HelmetProvider } from 'react-helmet-async'
@@ -120,6 +121,9 @@ function sendGtmUserId() {
 }
 
 const store = createStore(reduxState, '', globalEnv.isDevelopment)
+// Observe account transitions on every page; this performs no SSR/storage reads of queries.
+const stopSearchHistoryAuth = watchSearchHistoryAuth(store)
+if (module.hot) module.hot.dispose(stopSearchHistoryAuth)
 
 // add Google Tag Manager
 TagManager.initialize(tagManagerArgs[releaseBranch])

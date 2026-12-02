@@ -264,9 +264,9 @@ SSR-компоненты и полный HTTP-проход через текущ
 
 Полный серверный набор с предыдущими этапами и регрессией popup:
 
-    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter dot src/containers/Search.test.js src/data-loaders/search-page.test.js src/redux/create-store.test.js src/redux/search.test.js src/mock-api/search.test.js src/api/search.test.js src/utils/search-content.test.js src/utils/local-search.test.js src/utils/search-query.test.js src/utils/jai-popup.test.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter dot src/utils/search-history.test.js src/containers/Search.test.js src/data-loaders/search-page.test.js src/redux/create-store.test.js src/redux/search.test.js src/mock-api/search.test.js src/api/search.test.js src/utils/search-content.test.js src/utils/local-search.test.js src/utils/search-query.test.js src/utils/jai-popup.test.js
 
-Проверено: 212 тестов прошли, 0 упало (22 UI/SSR и 190 предыдущих).
+Проверено: 227 тестов прошли, 0 упало (24 UI/SSR, 13 истории и 190 предыдущих).
 HTTP-тест использует временный loopback-порт внутри контейнера; ответ API
 перехватывается nock, метаданные Webpack — fixture. Генерируемые файлы
 и запущенные dev-серверы не требуются.
@@ -285,10 +285,32 @@ ReactDOM/Helmet: не объединяй эту команду с серверн
 восстановление контролов по истории, лимит выбора и сворачивание панели.
 Это не проверка визуального вида, мобильной вёрстки или настоящего браузера.
 
+Новый DOM-набор подсказок и истории — ещё одним отдельным процессом:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-discovery.test.js
+
+Проверено: 23 теста прошли, 0 упало. Проверяются debounce 300 мс, минимум
+3 Unicode-символа, IME, отмена и поздние ответы, смена origin, unmount,
+стрелки/Enter/Escape, ARIA и прокрутка выбранной подсказки, безопасный текст,
+ошибка discovery без поломки выдачи, demo-популярные запросы, нормализация,
+дедупликация и лимит подсказок, запись/выбор/удаление истории, отказ storage,
+ошибка удаления, события другой вкладки и logout. Подмена только axios.get;
+валидация API-клиента настоящая. Серверы не нужны, внешних запросов нет.
+Каждый из двух DOM-файлов запускай отдельно: после своего набора он закрывает
+jsdom и восстанавливает globals. Не объединяй их в одну команду Mocha.
+
+Чистые проверки истории отдельно:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/utils/search-history.test.js
+
+13 тестов: нормализация, лимит, схема/повреждение/размер storage, ошибки чтения,
+записи и удаления, изоляция scope, отсутствие browser globals, очистка на реальном
+Redux AUTH_CLEAR и наблюдение смены аккаунта. Эти тесты входят в 227 выше.
+
 Проверки без автоматического исправления:
 
-    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js
-    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js README.md AGENTS.md
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js README.md AGENTS.md
 
 ESLint: 0 ошибок; в существующих src/app.js и topic/search-box.js остаются
 два предупреждения import/no-named-as-default. React предупреждает о defaultProps
@@ -296,7 +318,31 @@ ESLint: 0 ошибок; в существующих src/app.js и topic/search-b
 для устранения этих предупреждений не обновлялись.
 
 Google CSE удалён из Search и его глобальных CSS overrides. Применённые
-критерии живут в URL, draft — локально. Подсказки и история пока не подключены.
+критерии живут в URL, draft — локально. Подсказки и локальная история подключены.
+SearchBox запрашивает discovery только после фокуса/ввода: от 3 Unicode-символов
+через 300 мс, при пустом draft — popular. IME отменяет промежуточные запросы;
+стрелки/Enter выбирают, Escape/blur закрывают. Текст/origin/blur/unmount отменяют
+таймер и transport; ключ рендера и active-флаг защищают от старых ответов.
+Ошибки подсказок не меняют статус выдачи. Популярные запросы mock помечены demo.
+
+История — максимум 10 строк q в versioned localStorage, без фильтров, токенов
+и SSR-сериализации. Запись только при явной отправке/выборе, не при открытии
+URL, SSR, смене фильтров или back/forward. Гость и аккаунты разделены по scope;
+при неопределённой авторизации история скрыта. Подписка watchSearchHistoryAuth
+в src/client.js очищает предыдущий account key при наблюдаемых Redux logout/
+смене аккаунта на любой странице; при HMR подписка снимается. Это не серверная
+авторизация и не шифрованное хранилище. Если storage запрещён, удаления могут
+не выполниться; личные записи другого scope в UI не показываются. Ручная ошибка
+удаления явно отображается. Без storage новые запросы живут только в памяти
+текущей страницы. История слушает storage events других вкладок. Endpoint истории
+не добавлялся: серверная/межустройственная история аккаунта не реализована.
+
+2026-12-02 SearchBox дополнительно проверен в jsdom с реальными HTTP-запросами
+к работающему mock API: получена 1 подсказка по префиксу настоящего fixture title,
+выбрана стрелкой/Enter, затем получены 3 popular options с demo-пометкой. Axios
+в этой smoke-проверке не подменялся. Это не запуск настоящего браузера;
+визуальный вид, CORS в браузере и production-сборка не проверялись.
+
 Generic Pagination не переиспользован: здесь нужны семантические SSR-ссылки
 с rel=prev/next, а не кликабельные div.
 
