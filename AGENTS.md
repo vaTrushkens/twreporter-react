@@ -408,6 +408,42 @@ Redux-состояние есть в HTML, CSE отсутствует. Испо�
 SSR-процесс; при таком симптоме нужен согласованный перезапуск окружения,
 а не маскировка отсутствующего reducer пустыми данными.
 
+### Общий PowerShell runner тестов поиска
+
+Файл scripts/test-search.ps1 запускается на Windows из корня репозитория:
+
+    powershell -NoProfile -File .\scripts\test-search.ps1
+    powershell -NoProfile -File .\scripts\test-search.ps1 -Reporter dot
+
+Это обёртка над Docker Compose: Node/Yarn/Mocha выполняются только внутри
+контейнеров. Server, UI и Discovery — отдельные процессы; не объединяй DOM-файлы.
+По умолчанию dev-серверы и браузер не нужны, зависимости должны быть уже установлены.
+Скрипт показывает полный вывод и итоговую таблицу с counts/status/seconds, сохраняет
+логи наборов и results.json в новую папку search-tests-\* в Windows TEMP. Репозиторий
+отчётами не засоряется. После ошибки набора остальные всё равно выполняются.
+Код завершения: 0 — все запрошенные наборы прошли; 1 — провал набора либо нет
+сводки тестов; 2 — ошибка настройки/обёртки. Пустые counts означают отсутствие
+полной сводки, а не успешный запуск с нулём ошибок. Логи и JSON — UTF-8 без BOM;
+сам ps1 — ASCII для совместимости с Windows PowerShell 5.1 без изменения политики
+выполнения. PowerShell 7 не проверен.
+
+Необязательный Chrome smoke требует уже работающих сервисов и подготовленного
+Chrome debugging endpoint (см. следующий раздел):
+
+    powershell -NoProfile -File .\scripts\test-search.ps1 -Browser -BrowserHttpUrl http://host.docker.internal:57084
+
+Порт подставляется от текущего браузера, не считается постоянным. Endpoint также
+можно передать через SEARCH_BROWSER_HTTP_URL. Без endpoint параметр -Browser
+завершается с кодом 2 до запуска наборов. Скрипт не ставит зависимости, не
+запускает/не останавливает сервисы, не выполняет build и старый screenshot suite.
+
+2026-12-02 проверено через Windows PowerShell 5.1: -Reporter dot — 282 теста,
+0 упало; -Browser с reporter spec по умолчанию — те же 282 теста и 11 Chrome
+сценариев, 0 упало. JSON содержит реальные counts, duration и exit code каждого
+набора. Отдельно подменённой командой docker проверены провал набора и код 0
+без сводки Mocha: runner в обоих случаях возвращает 1 и продолжает остальные
+наборы. Без endpoint -Browser возвращает 2. PowerShell Parser ошибок не нашёл.
+
 ### Сквозной браузерный smoke поиска
 
 Файл src/test/search-browser-smoke.js запускается обычным Node 24 в работающем

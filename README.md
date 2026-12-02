@@ -146,6 +146,42 @@ docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @
 Tests use temporary loopback ports inside the test container, close them afterwards,
 and mock external HTTP requests. They do not use or restart the service on port 8080.
 
+## Run all verified search tests from PowerShell
+
+From the repository root, with Docker Desktop running and dependencies already
+installed:
+
+```powershell
+powershell -NoProfile -File .\scripts\test-search.ps1
+```
+
+The wrapper runs the 227 server, 32 UI and 23 discovery tests in three separate
+Docker/Mocha processes. No host Node/Yarn, dev servers or browser are required.
+It streams the test output, then prints a table of passed/failed counts, status
+and elapsed seconds for each suite. All suites run even when an earlier one
+fails. Logs and `results.json` are saved as UTF-8 in a new Windows temporary
+`search-tests-*` directory; its full path is printed. Exit codes: `0` success,
+`1` a failed suite/missing test summary, `2` a runner/setup error. Blank counts
+mean the test process did not provide a complete summary, not zero failures.
+
+For compact output:
+
+```powershell
+powershell -NoProfile -File .\scripts\test-search.ps1 -Reporter dot
+```
+
+To also run Chrome smoke checks, first prepare the browser and running services
+as described below, then supply the actual debugging port:
+
+```powershell
+powershell -NoProfile -File .\scripts\test-search.ps1 -Browser -BrowserHttpUrl http://host.docker.internal:57084
+```
+
+Alternatively, supply the endpoint in `SEARCH_BROWSER_HTTP_URL` and use `-Browser`.
+The wrapper never installs dependencies, starts/stops services or runs a build.
+It does not run the legacy screenshot suite. Windows PowerShell 5.1 was verified;
+PowerShell 7 has not been checked.
+
 Native search SSR and DOM interaction checks (run separately):
 
 ```powershell
