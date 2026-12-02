@@ -6,7 +6,7 @@ const webpackConfig = require('./webpack.config.js')
 
 const options = {
   headers: { 'Access-Control-Allow-Origin': '*' },
-  host: webpackConfig.devServer.host,
+  host: process.env.DEV_BIND_HOST || webpackConfig.devServer.host,
   port: webpackConfig.devServer.port,
   hot: true,
   devMiddleware: {

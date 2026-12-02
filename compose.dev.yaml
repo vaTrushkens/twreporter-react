@@ -1,0 +1,23 @@
+services:
+  dev:
+    image: node:24.22.1
+    working_dir: /workspace
+    init: true
+    environment:
+      NODE_ENV: development
+      RELEASE_BRANCH: master
+      HOST: 0.0.0.0
+      DEV_HOST: localhost
+      DEV_BIND_HOST: 0.0.0.0
+      PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 'true'
+    ports:
+      - '127.0.0.1:3000:3000'
+      - '127.0.0.1:5050:5050'
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - .:/workspace
+      - node_modules:/workspace/node_modules
+    command: ['make', 'dev']
+
+volumes:
+  node_modules:
