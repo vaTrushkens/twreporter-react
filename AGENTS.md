@@ -102,6 +102,48 @@
     docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/constants/search.js src/utils/search-query.js src/utils/search-query.test.js
     docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/constants/search.js src/utils/search-query.js src/utils/search-query.test.js
 
+### Unit-тесты локальной логики поиска
+
+Запуск вместе с проверками предыдущего этапа и регрессией popup:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/utils/search-content.test.js src/utils/local-search.test.js src/utils/search-query.test.js src/utils/jai-popup.test.js
+
+Команда проверена: 104 теста прошли, 0 упало
+(51 тест извлечения текста/локального поиска, 40 тестов параметров
+и 13 регрессионных тестов popup).
+
+Независимость от часового пояса контейнера дополнительно проверена:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps -e TZ=America/Los_Angeles dev yarn mocha --require @babel/register --reporter dot src/utils/local-search.test.js src/utils/search-content.test.js
+
+Результат: 51 тест прошёл, 0 упало. Запущенные серверы и браузер не нужны.
+API, Redux и интерфейс эти команды пока не проверяют.
+
+Проверка новых файлов без автоматического исправления:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/utils/search-content.js src/utils/search-content.test.js src/utils/local-search.js src/utils/local-search.test.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/utils/search-content.js src/utils/search-content.test.js src/utils/local-search.js src/utils/local-search.test.js AGENTS.md
+
+Правила демонстрационного поиска (не production-поискового движка):
+
+- Все слова и фразы запроса обязательны; поиск подстрок без учёта регистра.
+  Лингвистическая сегментация китайского текста и исправление опечаток не реализованы.
+- Группы фильтров объединяются через AND, значения внутри группы через OR,
+  включая теги. Счётчики фасетов исключают собственный фильтр группы
+  и вычисляются до пагинации. Авторы берутся только из writers.
+- Даты — календарные дни Тайбэя (UTC+08:00); обе даты диапазона включены.
+  day — сегодня до текущего момента, week — сегодня и предыдущие 6 дней.
+  month/year — с соответствующей даты предыдущего месяца/года до текущего
+  момента; при необходимости дата ограничивается последним днём месяца.
+  Неопубликованные, будущие и некорректно датированные статьи не выдаются.
+- article:v2:photo соответствует photo; остальные стили — article.
+  Явный search_type может переопределить тип, в том числе на infographic.
+  Интерактивный материал автоматически не считается инфографикой.
+- Просмотры неизвестны, если нет корректного view_count; значения не выдумываются.
+  При сортировке popular неизвестные значения идут после известных.
+- Время чтения — оценка: 400 иероглифов Han/мин плюс 200 остальных слов/мин.
+  Результат помечен demo, а длительность чтения — как приблизительная.
+
 ### Ограничения стандартных команд
 
 - yarn test пока только выводит сообщение и не запускает тесты.
