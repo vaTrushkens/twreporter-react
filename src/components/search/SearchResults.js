@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import PropTypes from 'prop-types'
 import { styled } from 'styled-components'
 import {
@@ -9,6 +9,7 @@ import {
 import LoadingSpinner from '../Spinner'
 import SearchResultCard from './SearchResultCard'
 import SearchPagination from './SearchPagination'
+import { getSearchCacheKey } from '../../utils/search-query'
 
 const Notice = styled.p`
   padding: 12px;
@@ -52,10 +53,39 @@ const ErrorMessage = styled.div`
 `
 
 export default function SearchResults({ data, params, status, onRetry }) {
+  const region = useRef(null)
+  const pendingFocus = useRef(null)
+  const key = getSearchCacheKey(params)
   const loading = status === 'loading' || (status === 'idle' && !data)
   const failed = status === 'failed'
+  useEffect(() => {
+    const pending = pendingFocus.current
+    if (!pending) return
+    if (pending.key !== key) {
+      pendingFocus.current = null
+      return
+    }
+    if (status !== 'succeeded' && status !== 'failed') return
+    pendingFocus.current = null
+    const element = region.current
+    const document = element.ownerDocument
+    // Do not steal focus if the reader moved to another control while waiting.
+    if (
+      document.activeElement !== document.body &&
+      document.activeElement !== pending.source
+    )
+      return
+    element.focus()
+    if (typeof element.scrollIntoView === 'function')
+      element.scrollIntoView({ block: 'start' })
+  }, [key, status])
   return (
-    <section aria-label="搜尋結果" aria-busy={loading}>
+    <section
+      ref={region}
+      tabIndex={-1}
+      aria-label="搜尋結果"
+      aria-busy={loading}
+    >
       {failed ? (
         <ErrorMessage role="alert">
           <p>
@@ -100,7 +130,16 @@ export default function SearchResults({ data, params, status, onRetry }) {
                 : '找不到符合條件的文章，請嘗試其他關鍵字或調整篩選條件。'}
             </p>
           )}
-          <SearchPagination params={params} totalPages={data.meta.totalPages} />
+          <SearchPagination
+            params={params}
+            totalPages={data.meta.totalPages}
+            onNavigate={page => {
+              pendingFocus.current = {
+                key: getSearchCacheKey({ ...params, page }),
+                source: region.current.ownerDocument.activeElement,
+              }
+            }}
+          />
         </>
       ) : null}
     </section>

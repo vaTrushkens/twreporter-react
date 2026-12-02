@@ -12,6 +12,7 @@ import Search from '../../containers/Search'
 import SearchBox from './SearchBox'
 import SearchResultCard from './SearchResultCard'
 import FacetFilter from './FacetFilter'
+import SearchHistory from './SearchHistory'
 import createStore from '../../redux/create-store'
 import { createSearchRuntime, fetchSearch } from '../../redux/search'
 import {
@@ -61,7 +62,22 @@ const deferred = () => {
 // ReactDOM and Helmet determine browser availability when they are imported.
 describe('Native search DOM interactions', () => {
   let host, root
+  const originalMatchMedia = window.matchMedia
+  let resize
+  let desktop
   beforeEach(() => {
+    desktop = false
+    resize = null
+    window.matchMedia = query => ({
+      get matches() {
+        return desktop
+      },
+      media: query,
+      addEventListener: (event, listener) => {
+        resize = listener
+      },
+      removeEventListener: () => {},
+    })
     nock.disableNetConnect()
     window.localStorage.clear()
     host = document.createElement('div')
@@ -73,6 +89,7 @@ describe('Native search DOM interactions', () => {
       root.unmount()
     })
     host.remove()
+    window.matchMedia = originalMatchMedia
     nock.cleanAll()
     nock.enableNetConnect()
   })
@@ -141,6 +158,118 @@ describe('Native search DOM interactions', () => {
       )
     })
   }
+
+  it('collapses mobile filters and preserves manual opening through query updates', async () => {
+    await mount({ q: 'climate' })
+    const panel = host.querySelector('aside details')
+    assert.strictEqual(panel.open, false)
+    panel.open = true
+    await type('policy')
+    await submit()
+    assert.strictEqual(panel.open, true)
+  })
+
+  it('opens desktop filters and moves focus before collapsing on resize', async () => {
+    desktop = true
+    await mount({ q: 'climate' })
+    const panel = host.querySelector('aside details')
+    assert.strictEqual(panel.open, true)
+    panel.querySelector('input').focus()
+    desktop = false
+    await act(async () => resize())
+    assert.strictEqual(panel.open, false)
+    assert.strictEqual(document.activeElement, panel.querySelector('summary'))
+  })
+
+  it('keeps the SSR disclosure usable when matchMedia is unavailable', async () => {
+    window.matchMedia = undefined
+    await mount()
+    assert.strictEqual(host.querySelector('aside details').open, true)
+  })
+
+  it('collapses mobile history, preserves toggles and exposes deletion errors', async () => {
+    const props = {
+      queries: ['climate'],
+      available: true,
+      onSelect: () => {},
+      onRemove: () => {},
+      onClear: () => {},
+    }
+    await act(async () => root.render(<SearchHistory {...props} />))
+    const panel = host.querySelector('details')
+    assert.strictEqual(panel.open, false)
+    panel.open = true
+    await act(async () =>
+      root.render(<SearchHistory {...props} queries={['policy']} />)
+    )
+    assert.strictEqual(panel.open, true)
+    panel.open = false
+    await act(async () =>
+      root.render(<SearchHistory {...props} error="Deletion failed" />)
+    )
+    assert.strictEqual(panel.open, true)
+    assert.strictEqual(
+      host.querySelector('[role="alert"]').textContent,
+      'Deletion failed'
+    )
+  })
+
+  it('focuses completed pagination results including cached pages', async () => {
+    await mount({ q: 'climate' })
+    const next = host.querySelector('[rel="next"]')
+    next.focus()
+    await click(next)
+    const region = host.querySelector('[aria-label="搜尋結果"]')
+    assert.strictEqual(document.activeElement, region)
+    await click(host.querySelector('[rel="prev"]'))
+    assert.strictEqual(document.activeElement, region)
+  })
+
+  it('waits for pagination and does not steal focus from a newly focused input', async () => {
+    const pending = deferred()
+    await mount({ q: 'climate' }, params =>
+      params.page === 2 ? pending.promise : Promise.resolve(result(params))
+    )
+    const next = host.querySelector('[rel="next"]')
+    next.focus()
+    await click(next)
+    assert.notStrictEqual(
+      document.activeElement,
+      host.querySelector('[aria-label="搜尋結果"]')
+    )
+    await act(async () => input().focus())
+    await act(async () => pending.resolve(result({ q: 'climate', page: 2 })))
+    assert.strictEqual(document.activeElement, input())
+  })
+
+  it('focuses the error region after failed pagination', async () => {
+    await mount({ q: 'climate' }, params =>
+      params.page === 2
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(result(params))
+    )
+    await click(host.querySelector('[rel="next"]'))
+    assert(host.querySelector('[role="alert"]'))
+    assert.strictEqual(
+      document.activeElement,
+      host.querySelector('[aria-label="搜尋結果"]')
+    )
+  })
+
+  it('does not move focus for draft, filter updates or browser history navigation', async () => {
+    const { history } = await mount({ q: 'climate' })
+    await act(async () => input().focus())
+    await type('policy')
+    assert.strictEqual(document.activeElement, input())
+    const sort = host.querySelector('select[name="sort"]')
+    await act(async () => sort.focus())
+    await act(async () =>
+      Simulate.change(sort, { target: { value: 'oldest' } })
+    )
+    assert.strictEqual(document.activeElement, sort)
+    await act(async () => history.goBack())
+    assert.strictEqual(document.activeElement, sort)
+  })
 
   it('uses prefetched cache without a second API request on mount', async () => {
     const page = await mount({ q: 'climate' })
@@ -571,6 +700,7 @@ describe('Native search DOM interactions', () => {
   })
 
   it('keeps results while the native filter disclosure is collapsed', async () => {
+    desktop = true
     await mount()
     const panel = host.querySelector('details')
     await click(panel.querySelector('summary'))

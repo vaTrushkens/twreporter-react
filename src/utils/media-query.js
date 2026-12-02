@@ -12,4 +12,5 @@ const screen = {
   },
 }
 
+export { screen }
 export default getMediaQueryUtil(screen)

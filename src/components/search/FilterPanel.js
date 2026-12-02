@@ -9,6 +9,7 @@ import FacetFilter from './FacetFilter'
 import FilterTags from './FilterTags'
 import DateRangePicker from './DateRangePicker'
 import { countActiveFilters } from './filter-options'
+import useSearchDisclosure from '../../hooks/use-search-disclosure'
 
 const Panel = styled.details`
   padding: 16px;
@@ -35,10 +36,11 @@ const Panel = styled.details`
 
 export default function FilterPanel({ params, facets, status, onChange }) {
   const count = countActiveFilters(params)
+  const disclosure = useSearchDisclosure()
   return (
     <aside aria-label="文章篩選">
       {/* Native disclosure works without JS, in SSR and on mobile; no modal/focus trap. */}
-      <Panel open>
+      <Panel ref={disclosure} open>
         <summary>篩選文章{count ? `（${count}）` : ''}</summary>
         <div>
           <p>

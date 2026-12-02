@@ -275,7 +275,7 @@ DOM-взаимодействия запускаются отдельным пр�
 
     docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-interactions.test.js
 
-Проверено: 24 теста прошли, 0 упало. Используется уже установленный jsdom,
+Проверено: 32 теста прошли, 0 упало. Используется уже установленный jsdom,
 без скачивания браузера и новых зависимостей. Bootstrap нужен до импорта
 ReactDOM/Helmet: не объединяй эту команду с серверными тестами. Проверяются
 черновик/submit, IME, очистка и фокус, сортировка, страницы, back/forward,
@@ -283,6 +283,10 @@ ReactDOM/Helmet: не объединяй эту команду с серверн
 Дополнительно проверяются группы фасетов и их счётчики, авторы/теги, типы,
 нулевые выбранные значения, снятие/сброс, даты и ошибки диапазона,
 восстановление контролов по истории, лимит выбора и сворачивание панели.
+Ещё 8 проверок покрывают мобильное/desktop раскрытие, resize с переносом фокуса,
+отсутствие matchMedia, раскрытие истории при ошибке удаления, фокус после обычной,
+кэшированной и неудачной пагинации, отсутствие перехвата фокуса при ожидании,
+вводе, смене сортировки и back. matchMedia в этих тестах подменён.
 Это не проверка визуального вида, мобильной вёрстки или настоящего браузера.
 
 Новый DOM-набор подсказок и истории — ещё одним отдельным процессом:
@@ -309,8 +313,8 @@ Redux AUTH_CLEAR и наблюдение смены аккаунта. Эти т�
 
 Проверки без автоматического исправления:
 
-    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js
-    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js README.md AGENTS.md
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/hooks/use-search-disclosure.js src/utils/media-query.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/constants/search.js src/client.js src/utils/search-history.js src/utils/search-history.test.js src/hooks/use-search-history.js src/hooks/use-search-discovery.js src/hooks/use-search-disclosure.js src/utils/media-query.js src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js README.md AGENTS.md
 
 ESLint: 0 ошибок; в существующих src/app.js и topic/search-box.js остаются
 два предупреждения import/no-named-as-default. React предупреждает о defaultProps
@@ -357,8 +361,25 @@ DateRangePicker применяет относительный период ср�
 по кнопке. Невалидный/обратный диапазон не меняет URL. Снятие даты очищает
 обе границы и preset. Даты включают обе границы в часовом поясе Тайбэя.
 Панель — нативный details, без модального focus trap; ниже desktop она
-расположена над результатами. Визуальная адаптивность ещё не проверена
-в настоящем браузере.
+расположена над результатами. Фильтры и история открыты в SSR/без JS; после
+mount ниже 992px сворачиваются. Ручное раскрытие сохраняется при обновлении
+запроса, но пересечение desktop breakpoint синхронизирует состояние заново.
+Перед скрытием сфокусированного контрола фокус переводится в summary.
+Ошибка удаления истории раскрывает её. Явная пагинация переводит фокус
+в регион результатов после успеха/ошибки, включая попадание в кэш; если
+за время ожидания выбран другой контрол, фокус не перехватывается.
+Ввод, фильтры и back/forward сами по себе фокус не переводят.
+
+2026-12-02 все три набора повторно прошли: 227 серверных + 32 DOM-интерфейса +
+23 DOM-discovery = 282 теста, 0 упало. Браузерный smoke в Chrome 158 обнаружил
+старый search chunk у работающего Webpack: в отданном JS отсутствовали новые
+use-search-disclosure и pendingFocus. Изменённые исходники внутри контейнера
+присутствуют, но touch и штатный /webpack-dev-server/invalidate не обновили
+этот chunk. Перезапуск без согласования не выполнялся. Для проверки свежих
+изменений в настоящем браузере нужен согласованный перезапуск окружения;
+визуальную адаптивность и новый фокус в Chrome пока не считать проверенными.
+Также воспроизведён прежний SyntaxError: шрифт material-symbols-outlined.woff2
+подключается как script. Это отдельная проблема dev-ресурсов, здесь не исправлена.
 
 2026-12-02 дополнительно проверены URL type=photo, tag=missing-tag,
 абсолютный диапазон и period=year через свежую SSR-цепочку с работающим

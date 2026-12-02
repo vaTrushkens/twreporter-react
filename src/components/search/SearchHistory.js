@@ -6,10 +6,18 @@ import {
   colorGrayscale,
 } from '@twreporter/core/lib/constants/color'
 
-const Section = styled.section`
+import useSearchDisclosure from '../../hooks/use-search-disclosure'
+
+const Section = styled.details`
   margin-top: 20px;
-  h2 {
+  summary {
     font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  summary:focus-visible {
+    outline: 2px solid ${colorBrand.heavy};
+    outline-offset: 3px;
   }
   p {
     font-size: 14px;
@@ -52,10 +60,12 @@ export default function SearchHistory({
   onRemove,
   onClear,
 }) {
-  if (!queries.length && !error) return null
+  const visible = Boolean(queries.length || error)
+  const disclosure = useSearchDisclosure(visible, Boolean(error))
+  if (!visible) return null
   return (
-    <Section aria-label="近期搜尋">
-      <h2>近期搜尋</h2>
+    <Section ref={disclosure} open aria-label="近期搜尋">
+      <summary>近期搜尋（{queries.length}）</summary>
       {error ? <p role="alert">{error}</p> : null}
       <p>
         {available

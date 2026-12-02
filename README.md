@@ -81,9 +81,19 @@ filters while retaining the query and sort.
 
 Relative date presets apply immediately; absolute dates are a draft until Apply.
 Invalid/reversed ranges show an error without changing the URL. Dates are inclusive
-Taipei calendar days, and either bound can be omitted. Filters use a native
-collapsible panel, placed above results below desktop width. Browser visual/mobile
-verification is still pending.
+Taipei calendar days, and either bound can be omitted. Filters and recent history
+use native disclosures: they start open in SSR/without JavaScript and collapse
+below 992px after client mount. Manual toggles survive query updates; crossing the
+desktop breakpoint resets the disclosure. Deletion errors open history so the
+warning remains visible. After explicit pagination, completed results (or their
+error region) receive focus, unless the reader focused another control while
+waiting. Draft/filter changes and back/forward do not move focus.
+
+Fresh-code browser visual/mobile verification is still pending: on 2026-12-02,
+the running Windows/Docker dev server served an older search chunk even after
+file touches and `/webpack-dev-server/invalidate`. A coordinated environment
+restart is needed before verifying these changes in Chrome. A pre-existing
+font-resource script syntax error was also observed; it is not fixed here.
 
 Focus the search field to load title suggestions from 3 Unicode characters with a
 300 ms debounce, or popular queries for an empty draft. Arrow keys/Enter select,
@@ -138,7 +148,7 @@ docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require .
 
 The SSR suite has 24 tests, including a real HTTP request through the store,
 data-loader and application rendering middleware (API responses and asset metadata
-are fixtures). The DOM suites have 24 search/filter tests and 23 discovery/history
+are fixtures). The DOM suites have 32 search/filter/accessibility tests and 23 discovery/history
 tests and use the existing jsdom dependency; they do not download or launch a
 browser. Each DOM file must run in its own process with the bootstrap required
 before ReactDOM/Helmet imports, separate from server-only tests. Discovery tests
