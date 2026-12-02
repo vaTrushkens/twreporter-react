@@ -96,19 +96,3 @@ export function saveSearchHistory(
     return false
   }
 }
-
-/** Installed once in the browser entrypoint, not only while /search is mounted.
- * Clear the previous account's persisted queries on observed logout/account switch.
- * Ignore transient auth loading and never copy guest history into an account.
- * This is local privacy hygiene, not server authorization or encrypted storage.
- */
-export function watchSearchHistoryAuth(store, storage) {
-  let previous = getSearchHistoryScope(store.getState().auth)
-  return store.subscribe(() => {
-    const next = getSearchHistoryScope(store.getState().auth)
-    if (!next) return
-    if (previous && previous !== next && previous.startsWith('user:'))
-      saveSearchHistory(previous, [], storage)
-    previous = next
-  })
-}

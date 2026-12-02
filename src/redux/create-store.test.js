@@ -13,7 +13,8 @@ describe('Shared Redux store adapter', () => {
     const initial = { origins: { api: ORIGIN } }
     const original = twreporterRedux.createStore(initial)
     const store = createStore(initial)
-    const { search, ...existing } = store.getState()
+    const { search, searchHistory, ...existing } = store.getState()
+    assert.strictEqual(searchHistory.ready, false)
     assert.deepStrictEqual(existing, original.getState())
     assert.strictEqual(search.status, 'idle')
     assert(store.getState().authorsList)
@@ -28,6 +29,14 @@ describe('Shared Redux store adapter', () => {
     })
     assert.strictEqual(typeof store.actions.fetchSearch, 'function')
     assert.strictEqual(typeof store.actions.clearSearchCache, 'function')
+    for (const name of [
+      'hydrateSearchHistory',
+      'recordSearchHistory',
+      'removeSearchHistory',
+      'clearSearchHistory',
+      'resetSearchHistory',
+    ])
+      assert.strictEqual(typeof store.actions[name], 'function', name)
     store.dispatch({
       type: twreporterRedux.actionTypes.origins.update,
       payload: { api: 'http://other.test' },

@@ -474,6 +474,49 @@ describe('Native search SSR interface', () => {
     }
   })
 
+  it('omits private history from real HTML/state while retaining it in the live store', async () => {
+    const page = await renderPage({ q: 'climate' })
+    const privateState = {
+      ...page.store.getState(),
+      searchHistory: {
+        scope: 'guest',
+        ready: true,
+        available: true,
+        error: '',
+        queries: ['private-stage13-sentinel'],
+      },
+    }
+    const store = { ...page.store, getState: () => privateState }
+    const markup = renderToStaticMarkup(
+      <StaticRouter location="/search?q=climate">
+        <Provider store={store}>
+          <HelmetProvider>
+            <Search />
+          </HelmetProvider>
+        </Provider>
+      </StaticRouter>
+    )
+    const html = renderToStaticMarkup(
+      <Html
+        contentMarkup={markup}
+        store={store}
+        helmet={page.helmet}
+        scripts={[]}
+        styles={[]}
+        styleElement={[]}
+        scriptElement={[]}
+      />
+    )
+    assert(!html.includes('private-stage13-sentinel'))
+    assert(!html.includes('searchHistory'))
+    assert(!markup.includes('aria-label="近期搜尋"'))
+    assert.strictEqual((html.match(/<article/g) || []).length, 10)
+    assert(html.includes('window.__REDUX_STATE__='))
+    assert.deepStrictEqual(store.getState().searchHistory.queries, [
+      'private-stage13-sentinel',
+    ])
+  })
+
   it('preserves native cards and the prefetched state in the real HTML shell', async () => {
     const page = await renderPage({ q: 'climate' })
     const html = renderToStaticMarkup(

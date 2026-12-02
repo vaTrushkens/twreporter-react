@@ -4,6 +4,7 @@ import React, { PureComponent } from 'react'
 import serialize from 'serialize-javascript'
 import DOMPurify from 'isomorphic-dompurify'
 import globalEnv from './global-env'
+import { getPublicReduxState } from './redux/ssr-state'
 
 // @twreporter
 import webfonts from '@twreporter/react-components/lib/text/utils/webfonts'
@@ -126,7 +127,9 @@ export default class Html extends PureComponent {
           <script
             dangerouslySetInnerHTML={{
               __html: DOMPurify.sanitize(
-                `window.__REDUX_STATE__=${serialize(store.getState())};`
+                `window.__REDUX_STATE__=${serialize(
+                  getPublicReduxState(store.getState())
+                )};`
               ),
             }}
             charSet="UTF-8"

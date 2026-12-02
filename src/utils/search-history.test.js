@@ -9,8 +9,8 @@ import {
   getBrowserSearchStorage,
   loadSearchHistory,
   saveSearchHistory,
-  watchSearchHistoryAuth,
 } from './search-history'
+import { watchSearchHistoryAuth } from '../redux/watch-search-history-auth'
 
 const memory = () => {
   const values = new Map()

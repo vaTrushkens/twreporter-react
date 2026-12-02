@@ -9,6 +9,7 @@ import { createMemoryHistory } from 'history'
 import { Provider } from 'react-redux'
 import { HelmetProvider } from 'react-helmet-async'
 import twreporterRedux from '@twreporter/redux'
+import useSearchHistory from '../../hooks/use-search-history'
 import SearchBox from './SearchBox'
 import Search from '../../containers/Search'
 import createStore from '../../redux/create-store'
@@ -25,8 +26,8 @@ import {
   getSearchHistoryKey,
   loadSearchHistory,
   saveSearchHistory,
-  watchSearchHistoryAuth,
 } from '../../utils/search-history'
+import { watchSearchHistoryAuth } from '../../redux/watch-search-history-auth'
 import restoreSearchTestDom from '../../test/setup-search-dom'
 
 const ORIGIN = 'http://search.test'
@@ -484,7 +485,7 @@ describe('Search discovery and local history DOM interactions', () => {
     await type('climate')
     await submit()
     const section = host.querySelector('[aria-label="近期搜尋"]')
-    assert(section.textContent.includes('目前頁面'))
+    assert(section.textContent.includes('本次瀏覽'))
     assert(section.textContent.includes('climate'))
     assert.strictEqual(host.querySelectorAll('article').length, 10)
   })
@@ -540,6 +541,162 @@ describe('Search discovery and local history DOM interactions', () => {
       window.dispatchEvent(new window.StorageEvent('storage', { key: null }))
     })
     assert(!host.querySelector('[aria-label="近期搜尋"]'))
+  })
+  it('uses Redux updates as the visible history source', async () => {
+    const { store } = await page()
+    await act(async () =>
+      store.actions.recordSearchHistory('guest', 'redux sentinel')
+    )
+    assert.deepStrictEqual(store.getState().searchHistory.queries, [
+      'redux sentinel',
+    ])
+    assert(
+      host
+        .querySelector('[aria-label="近期搜尋"]')
+        .textContent.includes('redux sentinel')
+    )
+    await act(async () => store.actions.clearSearchHistory('guest'))
+    assert(!host.querySelector('[aria-label="近期搜尋"]'))
+  })
+  it('shares a single Redux history between multiple mounted hook consumers', async () => {
+    const { store } = await page()
+    function Probe() {
+      const recent = useSearchHistory('guest')
+      return <output>{recent.queries.join(',')}</output>
+    }
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <Probe />
+          <Probe />
+        </Provider>
+      )
+    )
+    await act(async () => store.actions.recordSearchHistory('guest', 'shared'))
+    assert.deepStrictEqual(
+      Array.from(host.querySelectorAll('output')).map(node => node.textContent),
+      ['shared', 'shared']
+    )
+  })
+  it('retains store-local memory after unmount/remount when storage is blocked', async () => {
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get: () => {
+        throw new Error('blocked')
+      },
+    })
+    const { store, history } = await page()
+    await type('climate')
+    await submit()
+    await act(async () => root.render(null))
+    await act(async () =>
+      root.render(
+        <Router history={history}>
+          <Provider store={store}>
+            <HelmetProvider>
+              <Search />
+            </HelmetProvider>
+          </Provider>
+        </Router>
+      )
+    )
+    assert.deepStrictEqual(store.getState().searchHistory.queries, ['climate'])
+    assert(
+      host
+        .querySelector('[aria-label="近期搜尋"]')
+        .textContent.includes('climate')
+    )
+  })
+  it('refreshes available history changed by another tab while Search was unmounted', async () => {
+    saveSearchHistory('guest', ['before'])
+    const { store, history } = await page()
+    await act(async () => root.render(null))
+    saveSearchHistory('guest', ['changed while away'])
+    await act(async () =>
+      root.render(
+        <Router history={history}>
+          <Provider store={store}>
+            <HelmetProvider>
+              <Search />
+            </HelmetProvider>
+          </Provider>
+        </Router>
+      )
+    )
+    assert.deepStrictEqual(store.getState().searchHistory.queries, [
+      'changed while away',
+    ])
+    assert(
+      host
+        .querySelector('[aria-label="近期搜尋"]')
+        .textContent.includes('changed while away')
+    )
+  })
+  it('ignores another scope and sessionStorage events', async () => {
+    const { store } = await page()
+    await act(async () => store.actions.recordSearchHistory('guest', 'current'))
+    saveSearchHistory('guest', ['must not refresh'])
+    await act(async () => {
+      window.dispatchEvent(
+        new window.StorageEvent('storage', {
+          key: getSearchHistoryKey('user:42'),
+        })
+      )
+      window.dispatchEvent(
+        new window.StorageEvent('storage', {
+          key: getSearchHistoryKey('guest'),
+          storageArea: window.sessionStorage,
+        })
+      )
+    })
+    assert.deepStrictEqual(store.getState().searchHistory.queries, ['current'])
+    assert(!host.textContent.includes('must not refresh'))
+  })
+  it('hides pending account history without showing guest data or recording during auth', async () => {
+    saveSearchHistory('user:42', ['private account query'])
+    saveSearchHistory('guest', ['guest query'])
+    const { store } = await page(
+      {},
+      { isAuthed: true, userInfo: { user_id: 42 } }
+    )
+    await act(async () =>
+      store.dispatch({ type: twreporterRedux.actionTypes.REQUEST_AUTH })
+    )
+    assert(!host.querySelector('[aria-label="近期搜尋"]'))
+    assert.deepStrictEqual(store.getState().searchHistory.queries, [])
+    await type('climate')
+    await submit()
+    assert.deepStrictEqual(loadSearchHistory('guest').queries, ['guest query'])
+    assert.deepStrictEqual(loadSearchHistory('user:42').queries, [
+      'private account query',
+    ])
+  })
+  it('rejects a stale hook callback retained after logout', async () => {
+    const { store } = await page(
+      {},
+      { isAuthed: true, userInfo: { user_id: 42 } }
+    )
+    let staleRecord
+    function Probe() {
+      staleRecord = useSearchHistory('user:42').record
+      return null
+    }
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <Probe />
+        </Provider>
+      )
+    )
+    const record = staleRecord
+    await act(async () => root.render(null))
+    await act(async () =>
+      store.dispatch({ type: twreporterRedux.actionTypes.AUTH_CLEAR })
+    )
+    await act(async () => record('stale private query'))
+    assert.deepStrictEqual(store.getState().searchHistory.queries, [])
+    assert.deepStrictEqual(loadSearchHistory('user:42').queries, [])
+    assert.deepStrictEqual(loadSearchHistory('guest').queries, [])
   })
   it('clears account data on logout and reveals only the separate guest history', async () => {
     saveSearchHistory('user:42', ['private account query'])

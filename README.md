@@ -127,15 +127,24 @@ Recent searches store at most 10 normalized, case-insensitively deduplicated que
 strings in this browser. Only explicit submit/selection records a query; SSR, direct
 URL visits, filters and back/forward do not. History supports selection, individual
 removal and clearing, and listens for changes from other tabs. Storage failures do
-not break search: unavailable storage falls back to page-local memory, and a failed
-persistent deletion is explicitly reported.
+not break search: unavailable storage falls back to memory in the current browser
+Redux store, surviving client-side unmount/remount but not a full reload. A failed
+persistent deletion is explicitly reported. Returning to search refreshes available
+storage to include changes made by another tab while the page was unmounted.
 
 Guest history and histories keyed by the existing Redux account ID are separate;
-pending/unknown authenticated identities cannot access guest history. The browser
+pending/unknown authenticated identities cannot access guest history. The root
+reducer clears mismatched in-memory history before subscribers run. The browser
 entrypoint clears the previous account key on observed Redux logout/account changes,
-even outside `/search`. This is local privacy hygiene, not encrypted storage, server
-authorization or cross-device account history. No history endpoint was added and no
-local history is serialized into SSR/Redux state.
+even outside `/search`, retaining the last confirmed identity through pending auth.
+This is local privacy hygiene, not encrypted storage, server authorization or
+cross-device account history. No history endpoint was added.
+
+`searchHistory` is a private browser-only Redux branch, hydrated from localStorage
+by the history hook. Preloaded history is ignored. It is omitted from the public
+SSR hydration snapshot without mutating the store, and its state/action payloads
+are redacted in Redux DevTools. This does not redact unrelated Redux data, such as
+the applied public query in the search cache/URL, or change existing auth handling.
 
 `/search` requires `/v2/search` at the configured API origin: upstream errors
 redirect to `/error/500`, not to a mock fallback. The local testing server supplies
@@ -168,8 +177,8 @@ installed:
 powershell -NoProfile -File .\scripts\test-search.ps1
 ```
 
-The wrapper runs 239 server, 32 UI, 23 discovery, 26 advanced-filter and 15
-option-window tests (**335 total**) in five separate Docker/Mocha processes.
+The wrapper runs 266 server, 32 UI, 30 discovery, 26 advanced-filter and 15
+option-window tests (**369 total**) in five separate Docker/Mocha processes.
 No host Node/Yarn, dev servers or browser are required.
 It streams the test output, then prints a table of passed/failed counts, status
 and elapsed seconds for each suite. All suites run even when an earlier one
@@ -205,19 +214,22 @@ docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require .
 docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-filters-advanced.test.js
 docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-options-window.test.js
 docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/utils/search-option-window.test.js
+docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/redux/search-history.test.js src/redux/create-store.test.js src/utils/search-history.test.js
 ```
 
-The SSR suite has 24 tests, including a real HTTP request through the store,
+The SSR suite has 25 tests, including a real HTTP request through the store,
 data-loader and application rendering middleware (API responses and asset metadata
-are fixtures). The DOM suites have 32 search/filter/accessibility, 23 discovery/history
-and 26 tag autocomplete tests, plus 15 option-window DOM tests with measured-height
+are fixtures), plus exclusion of private history from the real HTML shell. The DOM
+suites have 32 search/filter/accessibility, 30 discovery/Redux-history and 26 tag
+autocomplete tests, plus 15 option-window DOM tests with measured-height
 fixtures. Twelve additional server tests cover window calculations and complete SSR
 lists. DOM tests use the existing jsdom dependency; they do not download or launch a
 browser. Each DOM file must run in its own process with the bootstrap required
 before ReactDOM/Helmet imports, separate from server-only tests. Discovery tests
 replace only the HTTP transport, keeping the API adapter/validation real.
-The complete server regression also includes 13 pure history/privacy tests. See
-[AGENTS.md](AGENTS.md) for the full command.
+The complete server regression also includes 13 history utility/privacy tests and
+26 private Redux-history tests (scopes, storage failures, logout, SSR snapshots and
+DevTools sanitizers). See [AGENTS.md](AGENTS.md) for the full commands.
 
 ## Real-browser search smoke
 
@@ -247,6 +259,13 @@ chunk with tag autocomplete but without `VirtualizedOptions`/`data-windowed`.
 The latest diagnostic explicitly requests fresh dev assets. No service restart or
 production build was performed in stage 12. Refresh dev manually before retrying.
 The synthetic facet response is limited to that scenario, not a real-archive claim.
+Stage 13 adds a fourteenth scenario: Redux history survives client-side navigation
+and remount with storage denied, and stays out of the SSR hydration snapshot.
+Its browser verification is also blocked: the latest run passed 9 earlier scenarios
+then failed the freshness guard because the served search bundle lacks
+`hydrateSearchHistory`. Stage 13's 369 server/DOM tests passed, but they do not
+establish fresh-browser behavior. Services were not restarted and no build ran.
+Failure diagnostics tolerate denied storage without masking the original error.
 Screenshots are
 written to a new container `/tmp/search-browser-smoke-*` directory printed by the
 runner; they are not committed. This is not a pixel-baseline test, an exhaustive

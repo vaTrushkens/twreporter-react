@@ -430,6 +430,76 @@ async function main() {
       }
     )
     await check(
+      'Redux history survives client remount without storage and stays out of SSR state',
+      async () => {
+        await page.setViewport({ width: 1280, height: 900 })
+        await go('?q=台灣')
+        const bundle = await page.$$eval('script[src]', nodes =>
+          nodes.map(node => node.src).find(src => src.includes('search-page.'))
+        )
+        assert(bundle, 'Search bundle is missing')
+        const source = await (await fetch(bundle)).text()
+        assert(
+          source.includes('hydrateSearchHistory'),
+          'Reload fresh dev assets before testing Redux history'
+        )
+        assert.strictEqual(
+          await page.evaluate(() =>
+            Object.prototype.hasOwnProperty.call(
+              window.__REDUX_STATE__,
+              'searchHistory'
+            )
+          ),
+          false
+        )
+        try {
+          await page.evaluate(() => {
+            window.localStorage.removeItem('twreporter.search-history.v1:guest')
+            window.dispatchEvent(
+              new window.StorageEvent('storage', {
+                key: 'twreporter.search-history.v1:guest',
+              })
+            )
+            Object.defineProperty(window, 'localStorage', {
+              configurable: true,
+              get() {
+                throw new Error('Smoke storage denied')
+              },
+            })
+          })
+          await page.click(queryInput, { clickCount: 3 })
+          await page.type(queryInput, '台灣')
+          await page.keyboard.press('Enter')
+          await page.waitForFunction(() =>
+            document
+              .querySelector('[aria-label="近期搜尋"]')
+              ?.textContent.includes('本次瀏覽')
+          )
+          const homepage = await page.$('a[href="/"]')
+          assert(homepage, 'A client home navigation link is required')
+          await homepage.click()
+          await page.waitForFunction(
+            selector => !document.querySelector(selector),
+            {},
+            queryInput
+          )
+          await page.goBack()
+          await ready()
+          assert(
+            await page.$eval('[aria-label="近期搜尋"]', node =>
+              node.textContent.includes('台灣')
+            )
+          )
+          await page.screenshot({
+            path: path.join(screenshots, 'desktop-redux-history.png'),
+          })
+        } finally {
+          // A fresh document restores the native storage getter, never the profile.
+          await go('?q=台灣')
+        }
+      }
+    )
+    await check(
       'synthetic large facets: bounded DOM, native keyboard, tag ARIA and mobile wrapping',
       async () => {
         await page.setViewport({ width: 1280, height: 900 })
@@ -582,19 +652,34 @@ async function main() {
     console.log(`${passed} passed, 0 failed; screenshots: ${screenshots}`)
   } catch (error) {
     if (page) {
-      await page.screenshot({ path: path.join(screenshots, 'failure.png') })
-      console.error(
-        'Page diagnostics',
-        await page.evaluate(() => ({
-          historyTag: document.querySelector('[aria-label="近期搜尋"]')
-            ?.tagName,
-          historyOpen: document.querySelector('[aria-label="近期搜尋"]')?.open,
-          storageBytes: window.localStorage.getItem(
-            'twreporter.search-history.v1:guest'
-          )?.length,
-          filtersOpen: document.querySelector('aside details')?.open,
-        }))
-      )
+      // Diagnostics must not mask the original failure, especially while the
+      // storage-denied scenario is active or before navigation from about:blank.
+      try {
+        await page.screenshot({ path: path.join(screenshots, 'failure.png') })
+        console.error(
+          'Page diagnostics',
+          await page.evaluate(() => {
+            let storageBytes = null
+            try {
+              storageBytes = window.localStorage.getItem(
+                'twreporter.search-history.v1:guest'
+              )?.length
+            } catch (storageError) {
+              storageBytes = 'unavailable'
+            }
+            return {
+              historyTag: document.querySelector('[aria-label="近期搜尋"]')
+                ?.tagName,
+              historyOpen: document.querySelector('[aria-label="近期搜尋"]')
+                ?.open,
+              storageBytes,
+              filtersOpen: document.querySelector('aside details')?.open,
+            }
+          })
+        )
+      } catch (diagnosticError) {
+        console.error('Page diagnostics unavailable:', diagnosticError.message)
+      }
     }
     console.error(`${passed} passed, 1 failed; screenshots: ${screenshots}`)
     throw error

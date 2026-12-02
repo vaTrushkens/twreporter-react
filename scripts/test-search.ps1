@@ -81,6 +81,7 @@ try {
 
   $mocha = @('compose', '-f', 'compose.dev.yaml', 'run', '--rm', '--no-deps', 'dev', 'yarn', 'mocha')
   $serverTests = @(
+    'src/redux/search-history.test.js'
     'src/utils/search-option-window.test.js'
     'src/utils/search-history.test.js'
     'src/containers/Search.test.js'

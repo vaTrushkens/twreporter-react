@@ -366,6 +366,65 @@ runner проверены на LF. Существующие предупрежд
     docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/components/search/VirtualizedOptions.js src/components/search/FacetFilter.js src/components/search/FilterTags.js src/components/search/search-options-window.test.js src/utils/search-option-window.js src/utils/search-option-window.test.js src/test/search-browser-smoke.js
     docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/components/search/VirtualizedOptions.js src/components/search/FacetFilter.js src/components/search/FilterTags.js src/components/search/search-options-window.test.js src/utils/search-option-window.js src/utils/search-option-window.test.js src/test/search-browser-smoke.js README.md AGENTS.md
 
+### Локальная история в Redux (этап 13)
+
+История теперь находится в browser-only ветке searchHistory. Hook — тонкий фасад
+над Redux; queries не дублируются в useState/runtime. Переиспользованы прежние
+normalizer/load/save и versioned localStorage, лимит 10. Запись только при explicit
+submit/selection; SSR, URL, фильтры и back/forward не записывают историю.
+
+Общая фабрика store сохраняет package reducers/actions, receipt middleware и SSR
+cookies. История из preloadedState всегда отбрасывается. Корневой reducer очищает
+чужую/pending ветку до уведомления subscribers; selector дополнительно маскирует
+scope и всегда пуст при SSR. Thunks проверяют текущий auth перед storage и после
+него. Watcher перенесён в src/redux/watch-search-history-auth.js, подключён в client
+с прежним HMR unsubscribe. Он сохраняет последнюю подтверждённую identity через
+pending и удаляет только старый account key после подтверждённого logout/switch.
+Это локальная защита приватности, не серверная авторизация или шифрование.
+
+src/redux/ssr-state.js исключает searchHistory из HTML snapshot без мутации store.
+DevTools sanitizers редактируют эту private branch и history actions, но НЕ весь
+существующий Redux/auth и не публичный q в search cache/URL. Если storage недоступен,
+история остаётся в памяти текущего browser store, включая client unmount/remount,
+но не full reload. При возврате доступное storage перечитывается для обновлений
+другой вкладки; ошибка чтения не уничтожает memory fallback. storage events другого
+scope/sessionStorage игнорируются. Неудачное удаление явно показано; физическое
+удаление запрещённого storage не гарантируется. Backend/history API не добавлялся.
+
+Новый unit-набор вместе с проверками store и утилит:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/redux/search-history.test.js src/redux/create-store.test.js src/utils/search-history.test.js
+
+Новый Redux-файл: 26 тестов, включая изоляцию store/scope, SSR без browser globals,
+поддельный preload, нормализацию/лимит, memory fallback, ошибки чтения/удаления,
+реальные AUTH_CLEAR/REQUEST_AUTH/AUTH_SUCCESS, pending/same-account/switch,
+stale callbacks, logout вне Search, reentrant watcher/unsubscribe, snapshot/sanitizers.
+Search.test.js теперь 25 тестов: добавлена реальная HTML-оболочка с private sentinel
+в live store, которого нет ни в markup, ни в serialized state.
+
+Discovery DOM запускается прежней отдельной командой: теперь 30 тестов, включая
+Redux как источник UI, два hook consumers, remount со storage failure, обновление
+storage за время отсутствия Search, чужие storage events, pending и stale callback.
+Каждый DOM-файл по-прежнему запускать в отдельном процессе.
+
+2026-12-02 полный PowerShell runner с -Reporter dot прошёл: 266 Server + 32 UI +
+30 Discovery + 26 AdvancedFilters + 15 OptionWindow = 369 тестов, 0 упало, exit code 0.
+Адресные ESLint и Prettier --check прошли; PowerShell Parser — 0 ошибок;
+git diff --check — без ошибок. Новые файлы и runner проверены на LF.
+Необязательный Chrome smoke теперь содержит 14 сценариев. На этапе 13 повтор
+прошёл 9 ранних сценариев и остановился на guard свежести Redux history:
+отданный search chunk не содержит hydrateSearchHistory (и VirtualizedOptions).
+Маршрут /search отвечает HTTP 200, но новый браузерный код не проверен.
+Сервисы не перезапускались, build не выполнялся. Первый запуск также показал,
+что failure diagnostics могут скрыть исходную ошибку при недоступном localStorage;
+диагностика исправлена, повтор показал явный stale-assets blocker. Скриншоты нового
+поведения не получены; успешные старые 12 сценариев не подтверждают этапы 12/13.
+
+Адресные проверки без автоматического исправления:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/redux/search-history.js src/redux/watch-search-history-auth.js src/redux/ssr-state.js src/redux/search-history.test.js src/redux/create-store.js src/redux/create-store.test.js src/hooks/use-search-history.js src/utils/search-history.js src/utils/search-history.test.js src/client.js src/html.js src/containers/Search.test.js src/components/search/SearchHistory.js src/components/search/search-discovery.test.js src/test/search-browser-smoke.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/redux/search-history.js src/redux/watch-search-history-auth.js src/redux/ssr-state.js src/redux/search-history.test.js src/redux/create-store.js src/redux/create-store.test.js src/hooks/use-search-history.js src/utils/search-history.js src/utils/search-history.test.js src/client.js src/html.js src/containers/Search.test.js src/components/search/SearchHistory.js src/components/search/search-discovery.test.js src/test/search-browser-smoke.js README.md AGENTS.md
+
 Чистые проверки истории отдельно:
 
     docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/utils/search-history.test.js
@@ -401,7 +460,8 @@ URL, SSR, смене фильтров или back/forward. Гость и акк�
 авторизация и не шифрованное хранилище. Если storage запрещён, удаления могут
 не выполниться; личные записи другого scope в UI не показываются. Ручная ошибка
 удаления явно отображается. Без storage новые запросы живут только в памяти
-текущей страницы. История слушает storage events других вкладок. Endpoint истории
+текущего browser Redux store, включая client unmount/remount, но не reload.
+История слушает storage events других вкладок. Endpoint истории
 не добавлялся: серверная/межустройственная история аккаунта не реализована.
 
 2026-12-02 SearchBox дополнительно проверен в jsdom с реальными HTTP-запросами
