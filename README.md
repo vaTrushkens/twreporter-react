@@ -89,11 +89,19 @@ warning remains visible. After explicit pagination, completed results (or their
 error region) receive focus, unless the reader focused another control while
 waiting. Draft/filter changes and back/forward do not move focus.
 
-Fresh-code browser visual/mobile verification is still pending: on 2026-12-02,
-the running Windows/Docker dev server served an older search chunk even after
-file touches and `/webpack-dev-server/invalidate`. A coordinated environment
-restart is needed before verifying these changes in Chrome. A pre-existing
-font-resource script syntax error was also observed; it is not fixed here.
+On 2026-12-02, Chrome 158 smoke checks passed against fresh local dev assets at
+1280px and 375px: direct URLs/refresh, back/forward, pagination focus, filters,
+long history, real mock suggestions, empty results, client API errors/retry and
+SSR without JavaScript. Screenshots were inspected; no horizontal overflow was
+observed. External resources are deliberately blocked in this check, so it does
+not validate CDN images, external fonts or analytics. A known dev font resource
+is incorrectly loaded as a script and raises a syntax error; this is reported
+separately, not fixed or counted as a clean browser console.
+
+Windows/Docker file watching previously served an older search chunk even after
+`/webpack-dev-server/invalidate`. A coordinated environment restart resolved the
+stale-asset blocker. If it recurs, confirm the served chunk contains the new code
+before drawing conclusions from browser tests.
 
 Focus the search field to load title suggestions from 3 Unicode characters with a
 300 ms debounce, or popular queries for an empty draft. Arrow keys/Enter select,
@@ -156,6 +164,31 @@ replace only the HTTP transport, keeping the API adapter/validation real.
 The complete server regression also includes 13 pure history/privacy tests. See
 [AGENTS.md](AGENTS.md) for the full command.
 
+## Real-browser search smoke
+
+`src/test/search-browser-smoke.js` runs against the existing local app (3000),
+Webpack (5050) and mock API (8080). It requires Node 24 inside the dev container
+and an already-running Chrome debugging HTTP endpoint reachable from that
+container. Use a separate temporary Chrome profile and keep the debugging
+endpoint private; do not expose it publicly. The runner does not install or
+launch Chrome, create forwarding rules, or start/stop the application.
+
+The verified invocation used the endpoint below; replace its port with the one
+assigned to your debugging browser:
+
+```powershell
+docker compose -f compose.dev.yaml exec -T -e SEARCH_BROWSER_HTTP_URL=http://host.docker.internal:57084 dev node src/test/search-browser-smoke.js
+```
+
+The runner creates and closes its own incognito context, never accesses normal
+browser history, and blocks external network requests. SSR and local API requests
+are real, except for one deliberately injected client-side HTTP 503 used to check
+retry; long history is synthetic. On 2026-12-02, **11 scenarios passed, 0 failed**,
+including a rerun after the production build and dev restart. Screenshots are
+written to a new container `/tmp/search-browser-smoke-*` directory printed by the
+runner; they are not committed. This is not a pixel-baseline test, an exhaustive
+accessibility audit, a production API check, or validation of every app page.
+
 # Build docker image
 
 ```
@@ -169,15 +202,28 @@ make build
 docker build -t twreporter-react:latest .
 ```
 
+Before building, stop the project's dev service with permission: it shares
+generated files with the build. The verified Docker sequence is:
+
+```powershell
+docker compose -f compose.dev.yaml stop dev
+docker compose -f compose.dev.yaml run --rm --no-deps dev make build
+docker compose -f compose.dev.yaml up -d dev
+```
+
+On 2026-12-02, `make build` completed successfully (Webpack, service worker and
+251 Babel-transpiled files). Webpack warned about asset/entrypoint sizes, including
+an 8.43 MiB main entrypoint; Browserslist also reported an outdated database.
+Dependencies were not changed. Restarting dev regenerates development assets;
+this check does not deploy or test the production API/server.
+
 Cloud Run dev/staging 設定與維護方式見 [部署文件](deploy/README.md)。
 
 # Testing
 
-Run unit tests
-
-```
-make test
-```
+The standard `yarn test` is a placeholder and the Makefile has no `test` target.
+Use the explicit search SSR/DOM commands above and the full regression command
+in [AGENTS.md](AGENTS.md); do not treat `yarn test` as a passing test suite.
 
 Run ui-test (It will take some time to compare screenshots)
 
