@@ -1,6 +1,7 @@
 import globalEnv from '../../global-env'
 import requestOrigins from '@twreporter/core/lib/constants/request-origins'
 import twreporterRedux from '@twreporter/redux'
+import createStore from '../../redux/create-store'
 // lodash
 import set from 'lodash/set'
 
@@ -27,7 +28,7 @@ function initReduxStoreMiddleware(namespace, options) {
         [stateFields.origins]:
           requestOrigins.forServerSideRendering[options.releaseBranch],
       }
-      const reduxStore = await twreporterRedux.createStore(
+      const reduxStore = createStore(
         initState,
         cookieList,
         globalEnv.isDevelopment

@@ -174,9 +174,53 @@ ESLint проходит без ошибок; в существующем код�
 Mock endpoints /v2/search, /filters, /authors, /tags, /suggestions и /popular
 подключены только в testing-server. Подсказки берутся из заголовков;
 популярные запросы — фиксированные примеры с source: demo-fixture.
-Ошибки возвращаются JSON, а не redirect на HTML-страницу. История аккаунта,
-Redux и поисковый интерфейс на этом этапе не подключены. Клиент получает
+Ошибки возвращаются JSON, а не redirect на HTML-страницу. История аккаунта
+и поисковый интерфейс на этом этапе не подключены. Клиент получает
 apiOrigin явно; автоматического fallback на mock при ошибке production API нет.
+
+### Тесты Redux и общей фабрики store
+
+Запуск новых тестов:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/redux/create-store.test.js src/redux/search.test.js
+
+Полный набор с предыдущими этапами:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter dot src/redux/create-store.test.js src/redux/search.test.js src/mock-api/search.test.js src/api/search.test.js src/utils/search-content.test.js src/utils/local-search.test.js src/utils/search-query.test.js src/utils/jai-popup.test.js
+
+Проверено: 169 тестов прошли, 0 упало
+(34 теста Redux/store и 135 тестов предыдущих этапов).
+Проверяются сохранение пакетных reducers/actions, авторизации, SSR cookies,
+receipt RTK Query, изоляция store, восстановление сериализованного состояния,
+TTL/LRU, дедупликация, отмена, гонки ответов и синхронные повторные вызовы
+из подписчиков. Внешние HTTP-запросы клиента перехватываются nock.
+Браузер и dev-серверы не нужны; SSR HTML и HMR в браузере не проверяются.
+
+Проверки без автоматического исправления:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/constants/search.js src/client.js src/express/middlewares/init-redux-store.js src/redux/create-store.js src/redux/create-store.test.js src/redux/search.js src/redux/search.test.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/constants/search.js src/client.js src/express/middlewares/init-redux-store.js src/redux/create-store.js src/redux/create-store.test.js src/redux/search.js src/redux/search.test.js AGENTS.md
+
+Особенности интеграции:
+
+- src/redux/create-store.js — общая фабрика для клиента и SSR. Сохраняет
+  полный reducer map и middleware @twreporter/redux 8.5.0. Его внутренние
+  импорты изолированы в адаптере; при обновлении пакета нужны проверки
+  совместимости. Публичный twreporterRedux.reducers неполон: использовать
+  только его для сборки корневого reducer нельзя.
+- store.actions.fetchSearch(params, { force }) возвращает Promise с данными
+  либо отклоняет его при ошибке/отмене. params — нормализуемое внутреннее
+  состояние, не query string. URL остаётся источником применённых критериев;
+  интерфейс и SSR-загрузчик будут подключены следующими этапами.
+- Кэш выдач — 60 секунд, максимум 20 записей, вытеснение LRU. Ошибки не
+  кэшируются как успешные ответы. При неудачном обновлении старые данные
+  могут остаться: интерфейс обязан учитывать status и error.
+- store.actions.clearSearchCache() отменяет запросы и очищает кэш.
+  Смена origins.api учитывается при следующем fetchSearch; селектор не
+  возвращает данные другого origin. Поздние ответы после сброса игнорируются.
+- Токены отмены и Promise хранятся отдельно для каждого store, не в Redux.
+  После переноса SSR-состояния незавершённые запросы сбрасываются, готовый
+  кэш сохраняется. История аккаунта и браузерное хранилище пока не подключены.
 
 ### Ограничения стандартных команд
 

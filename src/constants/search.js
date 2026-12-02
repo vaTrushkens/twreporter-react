@@ -31,3 +31,5 @@ export const SEARCH_API_TIMEOUT = 8000
 export const SEARCH_SUGGESTION_MIN_LENGTH = 3
 export const SEARCH_SUGGESTION_LIMIT = 8
 export const SEARCH_LOOKUP_LIMIT = 20
+export const SEARCH_CACHE_TTL = 60 * 1000
+export const SEARCH_CACHE_MAX_ENTRIES = 20

@@ -10,7 +10,7 @@ import globalEnv from './global-env'
 import hashLinkScroll from './utils/hash-link-scroll'
 import loggerFactory from './logger'
 import releaseBranchConsts from '@twreporter/core/lib/constants/release-branch'
-import twreporterRedux from '@twreporter/redux'
+import createStore from './redux/create-store'
 import '@material-symbols/font-400/outlined.css'
 import 'swiper/swiper.min.css'
 import { HelmetProvider } from 'react-helmet-async'
@@ -119,11 +119,7 @@ function sendGtmUserId() {
   return null
 }
 
-const store = twreporterRedux.createStore(
-  reduxState,
-  '',
-  globalEnv.isDevelopment
-)
+const store = createStore(reduxState, '', globalEnv.isDevelopment)
 
 // add Google Tag Manager
 TagManager.initialize(tagManagerArgs[releaseBranch])
