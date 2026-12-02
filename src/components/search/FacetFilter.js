@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { styled } from 'styled-components'
 import {
@@ -6,6 +6,7 @@ import {
   colorGrayscale,
 } from '@twreporter/core/lib/constants/color'
 import { SEARCH_FILTER_MAX_VALUES } from '../../constants/search'
+import VirtualizedOptions from './VirtualizedOptions'
 import { FACET_LABELS, getFacetOptions } from './filter-options'
 
 const Fieldset = styled.fieldset`
@@ -68,6 +69,7 @@ export default function FacetFilter({
   searchable = false,
 }) {
   const [query, setQuery] = useState('')
+  const list = useRef(null)
   const options = getFacetOptions(field, facets, selected)
   const needle = query.trim().toLowerCase()
   // Selected values remain visible/removable even while looking up other names.
@@ -85,6 +87,35 @@ export default function FacetFilter({
         ? selected.filter(value => value !== id)
         : [...selected, id]
     )
+  const disabled = option =>
+    !selected.includes(option.id) && (option.count === 0 || limited)
+  const navigateOptions = event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const row = event.target.closest('[data-virtual-index]')
+    if (
+      !row ||
+      !['Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)
+    )
+      return
+    const index = Number(row.getAttribute('data-virtual-index'))
+    const backwards =
+      event.key === 'ArrowUp' ||
+      (event.key === 'Tab' && event.shiftKey) ||
+      event.key === 'End'
+    const step = backwards ? -1 : 1
+    let next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+        ? visible.length - 1
+        : index + step
+    while (next >= 0 && next < visible.length && disabled(visible[next]))
+      next += step
+    if (next >= 0 && next < visible.length) {
+      event.preventDefault()
+      list.current.focusIndex(next)
+    } else if (event.key !== 'Tab') event.preventDefault()
+  }
   return (
     <Fieldset>
       <legend>{label}</legend>
@@ -99,24 +130,30 @@ export default function FacetFilter({
         />
       ) : null}
       {limited ? <p>每組最多選擇 {SEARCH_FILTER_MAX_VALUES} 項。</p> : null}
-      <Options>
-        {visible.map(option => (
-          <label key={option.id}>
-            <input
-              type="checkbox"
-              name={field}
-              value={option.id}
-              checked={selected.includes(option.id)}
-              disabled={
-                !selected.includes(option.id) && (option.count === 0 || limited)
-              }
-              onChange={() => toggle(option.id)}
-            />
-            <span>{option.name}</span>
-            {option.count !== null ? <small>（{option.count}）</small> : null}
-          </label>
-        ))}
-      </Options>
+      <VirtualizedOptions
+        ref={list}
+        component={Options}
+        items={visible}
+        role="list"
+        aria-label={`${label}選項`}
+        onKeyDown={navigateOptions}
+        renderItem={(option, index, rowProps) => (
+          <div key={option.id} {...rowProps} role="listitem">
+            <label>
+              <input
+                type="checkbox"
+                name={field}
+                value={option.id}
+                checked={selected.includes(option.id)}
+                disabled={disabled(option)}
+                onChange={() => toggle(option.id)}
+              />
+              <span>{option.name}</span>
+              {option.count !== null ? <small>（{option.count}）</small> : null}
+            </label>
+          </div>
+        )}
+      />
       {!visible.length ? (
         <p>
           {needle

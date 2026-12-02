@@ -327,7 +327,44 @@ DOM-набор расширенных фильтров — отдельный п
 API/no-match, безопасный текст, prototype-like IDs и изоляция подписей по origin.
 Интеграция с Search проверяет URL/page reset, сохранение других условий,
 back и отсутствие записей истории при выборе фильтра. Браузер и серверы не нужны.
-Общий runner теперь запускает 227+32+23+26 = 308 тестов, 0 упало.
+На этапе 11 runner запускал 227+32+23+26 = 308 тестов, 0 упало.
+
+### Виртуализация длинных списков (этап 12)
+
+Проверки расчётов окна и SSR без window/document:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/utils/search-option-window.test.js
+
+12 тестов: prefix offsets по ID, оценки/измерения высот, границы/overscan,
+прокрутка к строке, oversized rows, все 1000 строк и checkbox в SSR/no-JS.
+Файл включён в Server общего runner (теперь 239 серверных тестов).
+
+DOM-набор — отдельный процесс, не объединять с другими DOM-файлами:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-options-window.test.js
+
+15 тестов: порог40, ограниченный DOM для1000 значений, начало/конец прокрутки,
+Tab/Shift+Tab по всему списку, стрелки/Home/End с пропуском disabled, selected
+нулевые counts и ARIA list positions, сохранение фокуса при scroll, фильтрация
+и сброс offset, удаление focused row, длинные строки/resize/scroll anchor,
+fallback без ResizeObserver, cleanup и существующий tag activedescendant.
+Размеры и ResizeObserver подменены: это не проверка настоящей вёрстки.
+
+VirtualizedOptions применяется к длинным facet lists и tag suggestions только
+после mount, при количестве >40. SSR/no-JS оставляет полный список. Высоты строк
+измеряются, при resize сохраняется scroll anchor; активные/сфокусированные строки
+не размонтируются при ручной прокрутке. Карточки статей НЕ виртуализированы:
+остаётся пагинация по10, infinite scroll не добавлен. Новых зависимостей нет.
+Общий runner: 239+32+23+26+15 = 335 тестов в пяти отдельных процессах.
+2026-12-02 финальный запуск через Windows PowerShell 5.1 с -Reporter dot:
+335 прошли, 0 упало, exit code0. Адресные ESLint и Prettier --check прошли,
+PowerShell Parser — 0 ошибок, git diff --check — без ошибок. Новые файлы и
+runner проверены на LF. Существующие предупреждения зависимостей не устранялись.
+
+Проверки кода без автоматического исправления:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/components/search/VirtualizedOptions.js src/components/search/FacetFilter.js src/components/search/FilterTags.js src/components/search/search-options-window.test.js src/utils/search-option-window.js src/utils/search-option-window.test.js src/test/search-browser-smoke.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/components/search/VirtualizedOptions.js src/components/search/FacetFilter.js src/components/search/FilterTags.js src/components/search/search-options-window.test.js src/utils/search-option-window.js src/utils/search-option-window.test.js src/test/search-browser-smoke.js README.md AGENTS.md
 
 Чистые проверки истории отдельно:
 
@@ -433,8 +470,8 @@ SSR-процесс; при таком симптоме нужен согласо
     powershell -NoProfile -File .\scripts\test-search.ps1 -Reporter dot
 
 Это обёртка над Docker Compose: Node/Yarn/Mocha выполняются только внутри
-контейнеров. Server, UI, Discovery и AdvancedFilters — отдельные процессы;
-не объединяй DOM-файлы.
+контейнеров. Server, UI, Discovery, AdvancedFilters и OptionWindow — отдельные
+процессы; не объединяй DOM-файлы.
 По умолчанию dev-серверы и браузер не нужны, зависимости должны быть уже установлены.
 Скрипт показывает полный вывод и итоговую таблицу с counts/status/seconds, сохраняет
 логи наборов и results.json в новую папку search-tests-\* в Windows TEMP. Репозиторий
@@ -464,13 +501,21 @@ Chrome debugging endpoint (см. следующий раздел):
 
 ### Сквозной браузерный smoke поиска
 
-Этап 11 добавляет 12-й сценарий: настоящий tag lookup по ID, keyboard selection,
-URL/sort/page reset и удаление chip. Расширенная версия пока не проверена в
-Chrome: работающий Webpack отдаёт старый search chunk без use-search-tags.
-Пользователь разрешил restart dev, но выполнение команды заблокировала среда;
-перезапуск не состоялся, обход ограничения не выполнялся. Перед этим smoke нужен
-ручной перезапуск dev. Успешные 11 сценариев ниже относятся к предыдущей версии.
-Новая production-сборка на этапе 11 не запускалась.
+На этапе 11 сценарий tag lookup не удалось проверить из-за старого chunk;
+попытка согласованного restart была заблокирована средой и не выполнялась.
+На этапе 12 запущенные сервисы уже отдавали tag autocomplete: все12 сценариев
+предыдущей версии прошли, включая настоящий tag lookup, keyboard selection,
+URL/sort/page reset и удаление chip.
+
+Теперь добавлен13-й сценарий с синтетическими фасетами по1000 значений:
+категории/авторы/теги, длинные названия, bounded DOM, Tab/Home/End, фокус,
+activedescendant и mobile375px. Попытка запуска: 9 сценариев прошли, новый
+остановился на ожидании data-windowed. Проверка отданного search chunk подтвердила:
+use-search-tags есть, VirtualizedOptions/data-windowed отсутствуют. Это блокер
+свежести dev assets, не успешная браузерная проверка виртуализации. Добавлено
+раннее понятное сообщение о необходимости свежих assets. Перезапуск сервисов
+и production build на этапе 12 не выполнялись. Перед повторением нужен ручной
+перезапуск dev; не считать jsdom-проверки проверкой браузерной вёрстки.
 
 Файл src/test/search-browser-smoke.js запускается обычным Node 24 в работающем
 контейнере. Использует установленный Puppeteer и подключается к уже запущенному
@@ -487,8 +532,9 @@ Chrome через явно заданный HTTP endpoint remote debugging. Эт
 Условия: приложение 3000, Webpack 5050 и mock API 8080 уже работают со свежими
 исходниками. Скрипт создаёт свой incognito context и закрывает только его;
 обычный профиль, аккаунт и история пользователя не используются. Внешние
-запросы блокируются, локальные SSR/API/assets настоящие. Только клиентский
-ответ 503 специально подменён для проверки retry, а длинная история синтетическая.
+запросы блокируются, локальные SSR/API/assets настоящие. Для retry специально
+подменяется клиентский ответ503, а для windowing — успешный ответ с синтетическими
+фасетами1000. Длинная история также синтетическая; это не реальные данные архива.
 Скриншоты пишутся в новый /tmp/search-browser-smoke-\* внутри контейнера,
 точный путь выводится в конце. Не добавляй эти изображения в git автоматически.
 

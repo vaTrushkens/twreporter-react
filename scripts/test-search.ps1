@@ -81,6 +81,7 @@ try {
 
   $mocha = @('compose', '-f', 'compose.dev.yaml', 'run', '--rm', '--no-deps', 'dev', 'yarn', 'mocha')
   $serverTests = @(
+    'src/utils/search-option-window.test.js'
     'src/utils/search-history.test.js'
     'src/containers/Search.test.js'
     'src/data-loaders/search-page.test.js'
@@ -101,6 +102,7 @@ try {
   $results += Invoke-TestSuite -Name 'UI' -DockerArguments ($dom + 'src/components/search/search-interactions.test.js')
   $results += Invoke-TestSuite -Name 'Discovery' -DockerArguments ($dom + 'src/components/search/search-discovery.test.js')
   $results += Invoke-TestSuite -Name 'AdvancedFilters' -DockerArguments ($dom + 'src/components/search/search-filters-advanced.test.js')
+  $results += Invoke-TestSuite -Name 'OptionWindow' -DockerArguments ($dom + 'src/components/search/search-options-window.test.js')
 
   if ($Browser) {
     $browserArguments = @('compose', '-f', 'compose.dev.yaml', 'exec', '-T', '-e', "SEARCH_BROWSER_HTTP_URL=$BrowserHttpUrl", 'dev', 'node', 'src/test/search-browser-smoke.js')

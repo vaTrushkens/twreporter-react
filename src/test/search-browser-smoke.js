@@ -59,6 +59,7 @@ async function main() {
     const requests = []
     const exceptions = []
     let failSearch = false
+    let fixtureSearch = null
     const session = await page.target().createCDPSession()
     await session.send('Runtime.enable')
     session.on('Runtime.exceptionThrown', ({ exceptionDetails }) => {
@@ -84,6 +85,20 @@ async function main() {
             status: 'error',
             message: 'Smoke test unavailable',
           }),
+        })
+      }
+      // Only the large-list scenario uses synthetic facets. Other API traffic
+      // stays real; this fixture is not a claim about the mock archive size.
+      if (
+        fixtureSearch &&
+        url.origin === apiOrigin &&
+        url.pathname === '/v2/search'
+      ) {
+        return request.respond({
+          status: 200,
+          contentType: 'application/json',
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          body: JSON.stringify(fixtureSearch),
         })
       }
       // Keep local SSR/API/assets real; do not contact analytics, CDNs or Google.
@@ -412,6 +427,124 @@ async function main() {
           resultRegion
         )
         await ready()
+      }
+    )
+    await check(
+      'synthetic large facets: bounded DOM, native keyboard, tag ARIA and mobile wrapping',
+      async () => {
+        await page.setViewport({ width: 1280, height: 900 })
+        await go('?q=台灣')
+        assert(
+          await page.$('aside [data-virtual-index]'),
+          'Reload fresh dev assets before testing option windowing'
+        )
+        fixtureSearch = await (await fetch(
+          `${apiOrigin}/v2/search?q=${encodeURIComponent('台灣')}`
+        )).json()
+        const values = Array.from({ length: 1000 }, (_, index) => ({
+          id: `window-${index}`,
+          name: `Window ${String(index).padStart(
+            4,
+            '0'
+          )} ${'長標籤名稱測試 '.repeat(12)}`,
+          count: 1,
+        }))
+        fixtureSearch.data.facets.authors = values
+        fixtureSearch.data.facets.categories = values
+        fixtureSearch.data.facets.tags = values
+        try {
+          await page.select('select[name="sort"]', 'oldest')
+          const authors = '[aria-label="作者選項"]'
+          await page.waitForSelector(`${authors}[data-windowed="true"]`)
+          assert((await page.$$(`${authors} input`)).length < 35)
+          await page.focus(`${authors} input`)
+          await page.keyboard.press('End')
+          await page.waitForFunction(
+            () => document.activeElement.value === 'window-999'
+          )
+          assert(
+            await page.$eval(authors, element => {
+              const rect = element.getBoundingClientRect()
+              const control = document.activeElement.getBoundingClientRect()
+              return (
+                control.top >= rect.top - 2 && control.bottom <= rect.bottom + 2
+              )
+            })
+          )
+          await page.keyboard.down('Shift')
+          await page.keyboard.press('Tab')
+          await page.keyboard.up('Shift')
+          await page.waitForFunction(
+            () => document.activeElement.value === 'window-998'
+          )
+          await page.keyboard.press('Home')
+          await page.waitForFunction(
+            () => document.activeElement.value === 'window-0'
+          )
+          await page.keyboard.press('Tab')
+          await page.waitForFunction(
+            () => document.activeElement.value === 'window-1'
+          )
+          await page.$eval(authors, element => {
+            element.scrollTop = element.scrollHeight
+          })
+          await page.waitForSelector(`${authors} input[value="window-999"]`)
+          assert.strictEqual(
+            await page.evaluate(() => document.activeElement.value),
+            'window-1'
+          )
+          assert((await page.$$(`${authors} input`)).length < 35)
+          const tags = '[aria-label="搜尋標籤選項"]'
+          await page.focus(tags)
+          await page.keyboard.press('ArrowUp')
+          await page.waitForFunction(
+            selector => {
+              const input = document.querySelector(selector)
+              const active = document.getElementById(
+                input.getAttribute('aria-activedescendant')
+              )
+              return active && active.getAttribute('aria-posinset') === '1000'
+            },
+            {},
+            tags
+          )
+          assert(
+            (await page.$$('[aria-label="標籤建議"] [role="option"]')).length <
+              35
+          )
+          await page.keyboard.press('Enter')
+          await page.waitForFunction(
+            () =>
+              new URLSearchParams(window.location.search).get('tag') ===
+              'window-999'
+          )
+          await ready()
+          await page.setViewport({ width: 375, height: 812 })
+          await page.waitForFunction(
+            () => !document.querySelector('aside details').open
+          )
+          await page.click('aside summary')
+          await page.focus(tags)
+          await page.keyboard.press('ArrowUp')
+          await page.waitForFunction(
+            selector => {
+              const input = document.querySelector(selector)
+              return Boolean(
+                document.getElementById(
+                  input.getAttribute('aria-activedescendant')
+                )
+              )
+            },
+            {},
+            tags
+          )
+          assert(await noOverflow())
+          await page.screenshot({
+            path: path.join(screenshots, 'mobile-windowed-filters.png'),
+          })
+        } finally {
+          fixtureSearch = null
+        }
       }
     )
     await check(

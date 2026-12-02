@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { styled } from 'styled-components'
 import {
@@ -7,6 +7,7 @@ import {
 } from '@twreporter/core/lib/constants/color'
 import { SEARCH_FILTER_MAX_VALUES } from '../../constants/search'
 import useSearchTags from '../../hooks/use-search-tags'
+import VirtualizedOptions from './VirtualizedOptions'
 import { getFacetOptions } from './filter-options'
 
 const Fieldset = styled.fieldset`
@@ -133,14 +134,6 @@ export default function FilterTags({ facets, selected, onChange, apiOrigin }) {
     return facet ? facet.count : null
   }
   const clearActive = () => setActive({ key: null, index: -1 })
-  useEffect(() => {
-    if (activeIndex < 0 || !input.current) return
-    const option = input.current.ownerDocument.getElementById(
-      `${id}-option-${activeIndex}`
-    )
-    if (option && typeof option.scrollIntoView === 'function')
-      option.scrollIntoView({ block: 'nearest' })
-  }, [activeIndex, key, id])
 
   const choose = option => {
     if (composition.current || limited || selected.includes(option.id)) return
@@ -275,9 +268,17 @@ export default function FilterTags({ facets, selected, onChange, apiOrigin }) {
         <p role="status">沒有可選取的標籤。</p>
       ) : null}
       {open && options.length ? (
-        <Options role="listbox" id={`${id}-list`} aria-label="標籤建議">
-          {options.map((option, index) => (
+        <VirtualizedOptions
+          component={Options}
+          spacerTag="li"
+          items={options}
+          activeIndex={activeIndex}
+          role="listbox"
+          id={`${id}-list`}
+          aria-label="標籤建議"
+          renderItem={(option, index, rowProps) => (
             <li
+              {...rowProps}
               role="option"
               id={`${id}-option-${index}`}
               key={option.id}
@@ -292,8 +293,8 @@ export default function FilterTags({ facets, selected, onChange, apiOrigin }) {
                 <small>（{countFor(option)}）</small>
               ) : null}
             </li>
-          ))}
-        </Options>
+          )}
+        />
       ) : null}
     </Fieldset>
   )
