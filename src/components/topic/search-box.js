@@ -3,6 +3,7 @@ import styled from 'styled-components'
 // utils
 import loggerFactory from '../../logger'
 import mq from '../../utils/media-query'
+import { serializeSearchQuery } from '../../utils/search-query'
 // assets
 import WhiteSearchIcon from '../../../static/asset/white-search-icon.svg'
 // @twreporter
@@ -99,7 +100,7 @@ export default class SearchBox extends PureComponent {
   }
 
   _search(query) {
-    window.location = `${searchPath}?q=${query}`
+    window.location = `${searchPath}${serializeSearchQuery({ q: query })}`
   }
 
   _handleChange(e) {

@@ -1,38 +1,118 @@
-import React, { useEffect } from 'react'
-import styled from 'styled-components'
+import React, { useEffect, useMemo } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { useHistory, useLocation } from 'react-router-dom'
+import { Helmet } from 'react-helmet-async'
+import { styled } from 'styled-components'
+import { colorGrayscale } from '@twreporter/core/lib/constants/color'
+import mq from '../utils/media-query'
+import siteMeta from '../constants/site-meta'
+import {
+  getSearchCacheKey,
+  parseSearchQuery,
+  serializeSearchQuery,
+  updateSearchParams,
+} from '../utils/search-query'
+import {
+  fetchSearch,
+  selectSearchData,
+  selectSearchState,
+} from '../redux/search'
+import SearchBox from '../components/search/SearchBox'
+import SearchResults from '../components/search/SearchResults'
+import SortDropdown from '../components/search/SortDropdown'
 
-const googleSearchId = '013371828254368986439:_ega685nikw'
-
-const Container = styled.div`
-  min-height: 120vh;
+const Container = styled.main`
+  max-width: 1130px;
+  margin: 48px auto 80px;
+  padding: 0 24px;
+  color: ${colorGrayscale.gray900};
+  h1 {
+    margin: 0 0 24px;
+    font-size: 30px;
+  }
+  ${mq.mobileOnly`
+    margin-top: 24px;
+    padding: 0 20px;
+    h1 { font-size: 26px; }
+  `}
+`
+const Toolbar = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  margin: 24px 0 16px;
 `
 
-const Search = () => {
+function Search() {
+  const location = useLocation()
+  const history = useHistory()
+  const dispatch = useDispatch()
+  const params = useMemo(() => parseSearchQuery(location.search), [
+    location.search,
+  ])
+  const key = getSearchCacheKey(params)
+  const apiOrigin = useSelector(state => state.origins.api)
+  const search = useSelector(selectSearchState)
+  // Select by URL, not just activeKey: back/forward must never show another query's cards.
+  const data = useSelector(state => selectSearchData(state, params))
+  const active = search.origin === apiOrigin && search.activeKey === key
+  const status = active ? search.status : data ? 'succeeded' : 'idle'
+
   useEffect(() => {
-    // display search results
-    const gcse = document.createElement('script')
-    gcse.type = 'text/javascript'
-    gcse.async = true
-    gcse.src = `https://cse.google.com/cse.js?cx=${googleSearchId}`
-    const s = document.getElementsByTagName('script')[0]
-    s.parentNode.insertBefore(gcse, s)
-  }, [])
+    // Errors/cancellation are represented by Redux status; avoid unhandled rejections.
+    dispatch(fetchSearch(params)).catch(() => {})
+  }, [dispatch, params, apiOrigin])
+
+  const navigate = updates => {
+    const next = updateSearchParams(params, updates)
+    const nextSearch = serializeSearchQuery(next)
+    if (nextSearch !== location.search)
+      history.push({ pathname: '/search', search: nextSearch })
+  }
+  const retry = () => {
+    dispatch(fetchSearch(params, { force: true })).catch(() => {})
+  }
+  const title = `${params.q ? `搜尋「${params.q}」` : '搜尋文章'}${
+    siteMeta.name.separator
+  }${siteMeta.name.full}`
+  const canonical = `${siteMeta.urlOrigin}/search${serializeSearchQuery(
+    params
+  )}`
 
   return (
     <Container>
-      <div
-        dangerouslySetInnerHTML={{
-          __html: '<gcse:searchbox-only></gcse:searchbox-only>',
-        }}
+      <Helmet
+        prioritizeSeoTags
+        title={title}
+        link={[{ rel: 'canonical', href: canonical }]}
+        meta={[
+          {
+            name: 'description',
+            content: params.q
+              ? `搜尋報導者關於「${params.q}」的文章。`
+              : siteMeta.desc,
+          },
+          { property: 'og:title', content: title },
+          { property: 'og:url', content: canonical },
+          { property: 'og:type', content: 'website' },
+        ]}
       />
-      <div
-        dangerouslySetInnerHTML={{
-          __html: '<gcse:searchresults-only></gcse:searchresults-only>',
-        }}
+      <h1>搜尋文章</h1>
+      <SearchBox value={params.q} onSearch={q => navigate({ q, page: 1 })} />
+      <Toolbar>
+        <SortDropdown
+          value={params.sort}
+          onChange={sort => navigate({ sort })}
+          popularityAvailable={Boolean(data && data.meta.popularityAvailable)}
+        />
+      </Toolbar>
+      <SearchResults
+        data={data}
+        params={params}
+        status={status}
+        onRetry={retry}
       />
     </Container>
   )
 }
 
-export { Search }
 export default Search

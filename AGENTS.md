@@ -239,8 +239,8 @@ TTL/LRU, дедупликация, отмена, гонки ответов и с
 store и повторное использование кэша после передачи клиенту. Отдельный
 HTTP-тест поднимает временный mock API на loopback-порту и закрывает его.
 Проверен перенос спецсимволов через существующий HTML-компонент, включая
-невозможность закрыть Redux script строкой из запроса. Этот тест не проверяет
-отображение карточек в Search: интерфейс пока остаётся Google CSE.
+невозможность закрыть Redux script строкой из запроса. Эти тесты проверяют
+загрузчик; проверки отображения карточек в Search описаны ниже.
 Браузер, dev-серверы и сборка для этих тестов не нужны.
 
 Проверки без автоматического исправления:
@@ -255,6 +255,57 @@ HTTP-тест поднимает временный mock API на loopback-по�
 они не означают отсутствие страницы /search. Пустая выдача — успех.
 Необходим доступный endpoint /v2/search у настроенного origins.api:
 production API в этом репозитории не реализован, fallback на mock отсутствует.
+
+### Тесты собственного интерфейса поиска
+
+SSR-компоненты и полный HTTP-проход через текущие store, data-loader и App:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/containers/Search.test.js
+
+Полный серверный набор с предыдущими этапами и регрессией popup:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter dot src/containers/Search.test.js src/data-loaders/search-page.test.js src/redux/create-store.test.js src/redux/search.test.js src/mock-api/search.test.js src/api/search.test.js src/utils/search-content.test.js src/utils/local-search.test.js src/utils/search-query.test.js src/utils/jai-popup.test.js
+
+Проверено: 206 тестов прошли, 0 упало (16 UI/SSR и 190 предыдущих).
+HTTP-тест использует временный loopback-порт внутри контейнера; ответ API
+перехватывается nock, метаданные Webpack — fixture. Генерируемые файлы
+и запущенные dev-серверы не требуются.
+
+DOM-взаимодействия запускаются отдельным процессом:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-interactions.test.js
+
+Проверено: 11 тестов прошли, 0 упало. Используется уже установленный jsdom,
+без скачивания браузера и новых зависимостей. Bootstrap нужен до импорта
+ReactDOM/Helmet: не объединяй эту команду с серверными тестами. Проверяются
+черновик/submit, IME, очистка и фокус, сортировка, страницы, back/forward,
+повторное использование SSR-кэша, loading/error/retry и fallback изображения.
+Это не проверка визуального вида, мобильной вёрстки или настоящего браузера.
+
+Проверки без автоматического исправления:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/containers/Search.js src/containers/Search.test.js src/components/search src/test/setup-search-dom.js src/components/topic/search-box.js src/app.js README.md AGENTS.md
+
+ESLint: 0 ошибок; в существующих src/app.js и topic/search-box.js остаются
+два предупреждения import/no-named-as-default. React предупреждает о defaultProps
+в существующих SVG-компонентах; Browserslist — об устаревшей базе. Зависимости
+для устранения этих предупреждений не обновлялись.
+
+Google CSE удалён из Search и его глобальных CSS overrides. Применённые
+критерии живут в URL, draft — локально. Панель фильтров, подсказки и история
+пока не подключены. Generic Pagination не переиспользован: здесь нужны
+семантические SSR-ссылки с rel=prev/next, а не кликабельные div.
+
+Дополнительно 2026-12-02 выполнены HTTP smoke-проверки свежей SSR-цепочки
+с работающим mock API и реальными метаданными Webpack: обычный запрос
+и вторая страница вернули 200/10 карточек, пустая выдача — 200/0 карточек;
+Redux-состояние есть в HTML, CSE отсутствует. Использовался временный порт,
+процессы на 3000/5050/8080 не перезапускались. Старый процесс на 3000
+оставался с устаревшим store без search и возвращал /error/undefined.
+На Windows/Docker изменения файлов могут не перезагрузить уже работающий
+SSR-процесс; при таком симптоме нужен согласованный перезапуск окружения,
+а не маскировка отсутствующего reducer пустыми данными.
 
 ### Ограничения стандартных команд
 

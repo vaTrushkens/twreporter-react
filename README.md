@@ -67,12 +67,19 @@ are marked `meta.demo: true` and use `Cache-Control: no-store`.
 
 For example, after starting/restarting the environment, open
 <http://localhost:8080/v2/search?type=photo> to inspect the JSON response.
-The search page still displays Google CSE at this implementation stage, but its
-SSR loader now prefetches search data into the Redux cache. Rendering native result
-cards is a separate upcoming step. `/search` requires `/v2/search` at the configured
-API origin: upstream errors redirect to `/error/500`, not to a mock fallback.
-The local testing server supplies that endpoint; a production backend still needs
-to implement it before this change can be deployed.
+The `/search` page renders native React result cards in SSR HTML and reuses the
+prefetched Redux cache on client mount. Google CSE is no longer loaded. The page
+supports draft input with IME composition, safe text highlighting, sorting,
+10-result pagination, retryable errors and URL-backed back/forward navigation.
+Existing filter parameters are preserved in navigation links; filter controls,
+suggestions and search history are not connected to the UI yet.
+
+`/search` requires `/v2/search` at the configured API origin: upstream errors
+redirect to `/error/500`, not to a mock fallback. The local testing server supplies
+that endpoint; a production backend still needs to implement it before deployment.
+If an already-running SSR process retains an older store factory, restart the
+foreground Compose session manually (Ctrl+C, then the command above); do not
+start another instance on the same ports.
 
 `src/api/search.js` provides the browser/SSR client. Pass the current Redux
 `origins.api` as `apiOrigin`; there is no automatic production-to-mock fallback.
@@ -88,6 +95,20 @@ docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @
 
 Tests use temporary loopback ports inside the test container, close them afterwards,
 and mock external HTTP requests. They do not use or restart the service on port 8080.
+
+Native search SSR and DOM interaction checks (run separately):
+
+```powershell
+docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/containers/Search.test.js
+docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-interactions.test.js
+```
+
+The SSR suite has 16 tests, including a real HTTP request through the store,
+data-loader and application rendering middleware (API responses and asset metadata
+are fixtures). The DOM suite has 11 tests and uses the existing jsdom dependency;
+it does not download or launch a browser. Its bootstrap must be required before
+ReactDOM/Helmet imports, in a separate process from server-only tests. See
+[AGENTS.md](AGENTS.md) for the complete search/popup regression command.
 
 # Build docker image
 
