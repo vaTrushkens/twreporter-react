@@ -10,6 +10,12 @@ import SearchResults from '../components/search/SearchResults'
 import SearchResultCard from '../components/search/SearchResultCard'
 import HighlightedText from '../components/search/HighlightedText'
 import SortDropdown from '../components/search/SortDropdown'
+import FilterPanel from '../components/search/FilterPanel'
+import ActiveFilters from '../components/search/ActiveFilters'
+import {
+  getFacetOptions,
+  countActiveFilters,
+} from '../components/search/filter-options'
 import createStore from '../redux/create-store'
 import { createSearchRuntime } from '../redux/search'
 import loadSearchPageData from '../data-loaders/search-page'
@@ -37,6 +43,7 @@ const post = (id, extra = {}) => ({
   subtitle: 'Climate subtitle',
   content: { html: '<p>Climate policy body text</p>' },
   published_date: '2026-01-01T17:00:00Z',
+  categories: [{ id: 'politics', name: 'Politics' }],
   writers: [{ id: 'writer', name: 'Writer Name' }],
   tags: [{ id: 'environment', name: 'Environment' }],
   hero_image: {
@@ -262,6 +269,109 @@ describe('Native search SSR interface', () => {
         .includes(
           'rel="canonical" href="https://www.twreporter.org/search?q=climate&amp;sort=oldest&amp;page=2"'
         )
+    )
+  })
+
+  it('renders all selected facet groups, dates and removal controls in SSR HTML', async () => {
+    const { html } = await renderPage({
+      categories: ['politics'],
+      authors: ['writer'],
+      tags: ['environment'],
+      types: ['article'],
+      from: '2026-01-01',
+      to: '2026-01-03',
+    })
+    assert(html.includes('aria-label="文章篩選"'))
+    assert(/<details[^>]*open=""/.test(html))
+    for (const field of ['categories', 'authors', 'tags', 'types']) {
+      assert(new RegExp(`<input[^>]*name="${field}"[^>]*checked=""`).test(html))
+    }
+    for (const label of [
+      '分類：Politics',
+      '作者：Writer Name',
+      '標籤：Environment',
+      '內容類型：文字報導',
+      '日期：2026-01-01 至 2026-01-03',
+    ]) {
+      assert(html.includes(`aria-label="移除${label}"`))
+    }
+    assert(html.includes('value="2026-01-03"'))
+    assert(html.includes('台北時間（UTC+08:00）'))
+    assert(html.includes('找到 23 篇文章'))
+  })
+
+  it('retains selected zero-count checkboxes when the filtered result is empty', async () => {
+    const { html } = await renderPage({ authors: ['unknown'] })
+    const checkbox = html.match(
+      /<input[^>]*name="authors"[^>]*value="unknown"[^>]*>/
+    )[0]
+    assert(checkbox.includes('checked=""'))
+    assert(!checkbox.includes('disabled'))
+    assert(html.includes('aria-label="移除作者：unknown"'))
+    assert(html.includes('找到 0 篇文章'))
+  })
+
+  it('renders relative date selection and chip using the same URL preset', async () => {
+    const { html } = await renderPage({ datePreset: 'year' })
+    assert(html.includes('value="year" selected=""'))
+    assert(html.includes('aria-label="移除日期：最近一年"'))
+    assert(html.includes('找到 23 篇文章'))
+  })
+
+  it('does not fabricate zero counts before facets load, and counts only applied filters', () => {
+    const params = normalizeSearchParams({
+      q: 'climate',
+      authors: ['unknown'],
+      tags: ['environment'],
+      from: '2026-01-01',
+      sort: 'oldest',
+      page: 2,
+    })
+    assert.strictEqual(countActiveFilters(params), 3)
+    assert.strictEqual(
+      getFacetOptions('authors', null, params.authors)[0].count,
+      null
+    )
+    const html = renderToStaticMarkup(
+      <FilterPanel params={params} status="loading" onChange={() => {}} />
+    )
+    assert(html.includes('篩選統計尚未載入'))
+    assert(!html.includes('（0）'))
+    const selected = html.match(/<input[^>]*value="unknown"[^>]*>/)[0]
+    assert(selected.includes('checked=""'))
+    assert(!selected.includes('disabled'))
+  })
+
+  it('labels stale facet statistics after a failed refresh', () => {
+    const html = renderToStaticMarkup(
+      <FilterPanel
+        params={normalizeSearchParams()}
+        facets={result().facets}
+        status="failed"
+        onChange={() => {}}
+      />
+    )
+    assert(html.includes('以下為先前載入的篩選統計'))
+  })
+
+  it('escapes facet names and active chips, and hides the empty active-filter section', async () => {
+    const source = createLocalSearchIndex([
+      post('unsafe', {
+        tags: [{ id: 'environment', name: '<svg onload=alert(1)>' }],
+      }),
+    ])
+    const { html } = await renderPage({ tags: ['environment'] }, source)
+    assert(html.includes('&lt;svg onload=alert(1)&gt;'))
+    assert(!html.includes('<svg onload='))
+    assert.strictEqual(
+      renderToStaticMarkup(
+        <ActiveFilters
+          params={normalizeSearchParams()}
+          onChange={() => {}}
+          onClear={() => {}}
+        />
+      ),
+      ''
     )
   })
 

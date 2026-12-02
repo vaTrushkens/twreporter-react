@@ -20,6 +20,8 @@ import {
 import SearchBox from '../components/search/SearchBox'
 import SearchResults from '../components/search/SearchResults'
 import SortDropdown from '../components/search/SortDropdown'
+import FilterPanel from '../components/search/FilterPanel'
+import ActiveFilters from '../components/search/ActiveFilters'
 
 const Container = styled.main`
   max-width: 1130px;
@@ -35,6 +37,18 @@ const Container = styled.main`
     padding: 0 20px;
     h1 { font-size: 26px; }
   `}
+`
+const Layout = styled.div`
+  display: grid;
+  gap: 24px;
+  align-items: start;
+  ${mq.desktopAndAbove`
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 32px;
+  `}
+`
+const ResultColumn = styled.div`
+  min-width: 0;
 `
 const Toolbar = styled.div`
   display: flex;
@@ -98,19 +112,47 @@ function Search() {
       />
       <h1>搜尋文章</h1>
       <SearchBox value={params.q} onSearch={q => navigate({ q, page: 1 })} />
-      <Toolbar>
-        <SortDropdown
-          value={params.sort}
-          onChange={sort => navigate({ sort })}
-          popularityAvailable={Boolean(data && data.meta.popularityAvailable)}
-        />
-      </Toolbar>
-      <SearchResults
-        data={data}
+      <ActiveFilters
         params={params}
-        status={status}
-        onRetry={retry}
+        facets={data && data.facets}
+        onChange={navigate}
+        onClear={() =>
+          navigate({
+            categories: [],
+            authors: [],
+            tags: [],
+            types: [],
+            datePreset: '',
+            from: '',
+            to: '',
+          })
+        }
       />
+      <Layout>
+        <FilterPanel
+          params={params}
+          facets={data && data.facets}
+          status={status}
+          onChange={navigate}
+        />
+        <ResultColumn>
+          <Toolbar>
+            <SortDropdown
+              value={params.sort}
+              onChange={sort => navigate({ sort })}
+              popularityAvailable={Boolean(
+                data && data.meta.popularityAvailable
+              )}
+            />
+          </Toolbar>
+          <SearchResults
+            data={data}
+            params={params}
+            status={status}
+            onRetry={retry}
+          />
+        </ResultColumn>
+      </Layout>
     </Container>
   )
 }

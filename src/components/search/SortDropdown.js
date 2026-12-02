@@ -43,7 +43,11 @@ export default function SortDropdown({
   return (
     <Label>
       排序方式
-      <select value={value} onChange={event => onChange(event.target.value)}>
+      <select
+        name="sort"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+      >
         {SEARCH_SORTS.map(sort => (
           <option
             key={sort}

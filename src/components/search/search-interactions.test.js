@@ -10,6 +10,7 @@ import { HelmetProvider } from 'react-helmet-async'
 import Search from '../../containers/Search'
 import SearchBox from './SearchBox'
 import SearchResultCard from './SearchResultCard'
+import FacetFilter from './FacetFilter'
 import createStore from '../../redux/create-store'
 import { createSearchRuntime, fetchSearch } from '../../redux/search'
 import {
@@ -28,12 +29,21 @@ const index = createLocalSearchIndex(
     id: String(i),
     slug: `climate-${i}`,
     state: 'published',
-    style: 'article',
     title: `Climate article ${i}`,
     published_date: '2026-01-01T00:00:00Z',
     content: { html: '<p>Policy body text</p>' },
-    tags: [{ id: 'environment', name: 'Environment' }],
-    writers: [],
+    categories: [
+      {
+        id: i % 2 ? 'social' : 'politics',
+        name: i % 2 ? 'Social' : 'Politics',
+      },
+    ],
+    tags: [
+      { id: 'environment', name: 'Environment' },
+      ...(i % 2 ? [{ id: 'health', name: 'Health' }] : []),
+    ],
+    writers: [{ id: i % 2 ? 'b' : 'a', name: i % 2 ? 'Writer B' : 'Writer A' }],
+    style: i < 3 ? 'article:v2:photo' : 'article',
     hero_image: { url: 'https://example.test/image.jpg' },
   }))
 )
@@ -110,13 +120,19 @@ describe('Native search DOM interactions', () => {
     await act(async () => {
       host
         .querySelector('form')
-        .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+        .dispatchEvent(
+          new window.Event('submit', { bubbles: true, cancelable: true })
+        )
     })
   }
   async function click(element) {
     await act(async () => {
       element.dispatchEvent(
-        new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+        new window.MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+        })
       )
     })
   }
@@ -163,7 +179,7 @@ describe('Native search DOM interactions', () => {
       page: 2,
     })
     await act(async () => {
-      Simulate.change(host.querySelector('select'), {
+      Simulate.change(host.querySelector('select[name="sort"]'), {
         target: { value: 'oldest' },
       })
     })
@@ -287,6 +303,276 @@ describe('Native search DOM interactions', () => {
       root.render(<SearchBox value="second" onSearch={() => {}} />)
     })
     assert.strictEqual(input().value, 'second')
+  })
+
+  const checkbox = (field, id) =>
+    host.querySelector(`input[name="${field}"][value="${id}"]`)
+  const change = async (element, value) => {
+    await act(async () => {
+      Simulate.change(element, { target: { value } })
+    })
+  }
+  const applyDates = async () => {
+    await act(async () => {
+      host
+        .querySelector('form[aria-label="日期篩選"]')
+        .dispatchEvent(
+          new window.Event('submit', { bubbles: true, cancelable: true })
+        )
+    })
+  }
+
+  it('combines category values with OR and different groups with AND, resetting page', async () => {
+    const { history } = await mount({ q: 'climate', sort: 'oldest', page: 2 })
+    await click(checkbox('categories', 'politics'))
+    assert.deepStrictEqual(
+      parseSearchQuery(history.location.search).categories,
+      ['politics']
+    )
+    assert.strictEqual(parseSearchQuery(history.location.search).page, 1)
+    assert.strictEqual(parseSearchQuery(history.location.search).sort, 'oldest')
+    assert(host.textContent.includes('找到 12 篇文章'))
+    await click(checkbox('categories', 'social'))
+    assert(host.textContent.includes('找到 23 篇文章'))
+    await click(checkbox('authors', 'a'))
+    assert(host.textContent.includes('找到 12 篇文章'))
+    assert.deepStrictEqual(parseSearchQuery(history.location.search).authors, [
+      'a',
+    ])
+  })
+
+  it('shows API facet counts before pagination and excludes the group own filter', async () => {
+    await mount({ categories: ['politics'] })
+    assert.strictEqual(host.querySelectorAll('article').length, 10)
+    assert(
+      checkbox('categories', 'social').parentElement.textContent.includes('11')
+    )
+    assert(
+      checkbox('categories', 'politics').parentElement.textContent.includes(
+        '12'
+      )
+    )
+    assert(
+      checkbox('tags', 'environment').parentElement.textContent.includes('12')
+    )
+  })
+
+  it('supports OR tags, author lookup and local tag lookup without API requests', async () => {
+    const { history, calls } = await mount({ tags: ['health'] })
+    await change(
+      host.querySelector('[aria-label="搜尋標籤選項"]'),
+      'environment'
+    )
+    assert.strictEqual(calls(), 1)
+    assert(checkbox('tags', 'health'))
+    await click(checkbox('tags', 'environment'))
+    assert.deepStrictEqual(parseSearchQuery(history.location.search).tags, [
+      'environment',
+      'health',
+    ])
+    assert(host.textContent.includes('找到 23 篇文章'))
+    const beforeLookup = calls()
+    await change(host.querySelector('[aria-label="搜尋作者選項"]'), 'Writer B')
+    assert(!checkbox('authors', 'a'))
+    assert(checkbox('authors', 'b'))
+    assert.strictEqual(calls(), beforeLookup)
+    await click(checkbox('authors', 'b'))
+    assert(host.textContent.includes('找到 11 篇文章'))
+  })
+
+  it('selects content types without interpreting interactive articles as infographics', async () => {
+    const { history } = await mount()
+    assert(checkbox('types', 'infographic').disabled)
+    await click(checkbox('types', 'photo'))
+    assert.deepStrictEqual(parseSearchQuery(history.location.search).types, [
+      'photo',
+    ])
+    assert.strictEqual(host.querySelectorAll('article').length, 3)
+    await click(checkbox('types', 'article'))
+    assert(host.textContent.includes('找到 23 篇文章'))
+  })
+
+  it('removes a selected unknown zero-count value and recovers results', async () => {
+    const { history } = await mount({
+      q: 'climate',
+      authors: ['missing-author'],
+    })
+    const selected = checkbox('authors', 'missing-author')
+    assert(selected.checked)
+    assert(!selected.disabled)
+    await click(host.querySelector('[aria-label="移除作者：missing-author"]'))
+    assert.deepStrictEqual(
+      parseSearchQuery(history.location.search).authors,
+      []
+    )
+    assert.strictEqual(host.querySelectorAll('article').length, 10)
+  })
+
+  it('clears all filters but keeps query and sort', async () => {
+    const { history } = await mount({
+      q: 'climate',
+      categories: ['politics'],
+      authors: ['a'],
+      tags: ['environment'],
+      types: ['article'],
+      from: '2026-01-01',
+      sort: 'oldest',
+      page: 2,
+    })
+    await click(
+      Array.from(host.querySelectorAll('button')).find(
+        button => button.textContent === '清除全部篩選'
+      )
+    )
+    const params = parseSearchQuery(history.location.search)
+    assert.strictEqual(params.q, 'climate')
+    assert.strictEqual(params.sort, 'oldest')
+    assert.strictEqual(params.page, 1)
+    for (const field of ['categories', 'authors', 'tags', 'types'])
+      assert.deepStrictEqual(params[field], [])
+    assert.strictEqual(params.from, '')
+    assert(!host.querySelector('[aria-label="已套用篩選"]'))
+  })
+
+  it('applies relative dates immediately and replaces them with a submitted custom range', async () => {
+    const { history } = await mount({ q: 'climate', page: 2 })
+    await change(host.querySelector('select[name="datePreset"]'), 'week')
+    assert.strictEqual(
+      parseSearchQuery(history.location.search).datePreset,
+      'week'
+    )
+    assert.strictEqual(parseSearchQuery(history.location.search).page, 1)
+    assert(host.textContent.includes('找到 0 篇文章'))
+    await change(host.querySelector('input[name="from"]'), '2026-01-01')
+    await change(host.querySelector('input[name="to"]'), '2026-01-01')
+    assert.strictEqual(
+      parseSearchQuery(history.location.search).datePreset,
+      'week'
+    )
+    await applyDates()
+    const params = parseSearchQuery(history.location.search)
+    assert.strictEqual(params.datePreset, '')
+    assert.strictEqual(params.from, '2026-01-01')
+    assert.strictEqual(params.to, '2026-01-01')
+    assert(host.textContent.includes('找到 23 篇文章'))
+  })
+
+  it('rejects reversed and impossible date drafts without changing applied URL', async () => {
+    const { history, calls } = await mount({ from: '2026-01-01' })
+    const before = history.location.search
+    await change(host.querySelector('input[name="from"]'), '2026-02-01')
+    await change(host.querySelector('input[name="to"]'), '2026-01-01')
+    await applyDates()
+    assert(host.querySelector('form [role="alert"]'))
+    assert.strictEqual(history.location.search, before)
+    await change(host.querySelector('input[name="from"]'), '2026-02-30')
+    await applyDates()
+    assert(host.querySelector('form [role="alert"]'))
+    assert.strictEqual(history.location.search, before)
+    assert.strictEqual(calls(), 1)
+  })
+
+  it('supports open-ended dates and removing the date chip', async () => {
+    const { history } = await mount()
+    await change(host.querySelector('input[name="to"]'), '2026-01-01')
+    await applyDates()
+    assert.strictEqual(
+      parseSearchQuery(history.location.search).to,
+      '2026-01-01'
+    )
+    assert(host.textContent.includes('找到 23 篇文章'))
+    await click(
+      host.querySelector('[aria-label="移除日期：不限 至 2026-01-01"]')
+    )
+    assert.strictEqual(parseSearchQuery(history.location.search).to, '')
+    assert.strictEqual(host.querySelector('input[name="to"]').value, '')
+  })
+
+  it('restores checkbox and date drafts on back/forward', async () => {
+    const { history } = await mount({
+      categories: ['politics'],
+      from: '2026-01-01',
+    })
+    await change(host.querySelector('input[name="from"]'), '2026-06-01')
+    await change(host.querySelector('select[name="datePreset"]'), 'year')
+    await click(checkbox('categories', 'politics'))
+    await act(async () => {
+      history.goBack()
+      history.goBack()
+    })
+    assert(checkbox('categories', 'politics').checked)
+    assert.strictEqual(
+      host.querySelector('input[name="from"]').value,
+      '2026-01-01'
+    )
+    await act(async () => {
+      history.goForward()
+    })
+    assert.strictEqual(
+      host.querySelector('select[name="datePreset"]').value,
+      'year'
+    )
+    assert.strictEqual(host.querySelector('input[name="from"]').value, '')
+  })
+
+  it('lets selected filters be removed while another query is loading', async () => {
+    const pending = deferred()
+    const { history } = await mount({ tags: ['environment'] }, params =>
+      params.q === 'pending' ? pending.promise : Promise.resolve(result(params))
+    )
+    await act(async () => {
+      history.push('/search?q=pending&tag=environment')
+    })
+    assert(checkbox('tags', 'environment').checked)
+    assert(!checkbox('tags', 'environment').disabled)
+    assert(
+      !checkbox('tags', 'environment').parentElement.querySelector('small')
+    )
+    await click(host.querySelector('[aria-label="移除標籤：environment"]'))
+    assert.deepStrictEqual(parseSearchQuery(history.location.search).tags, [])
+    await act(async () => {
+      pending.resolve(result({ q: 'pending' }))
+    })
+  })
+
+  it('enforces the selection limit without disabling removal', async () => {
+    let changed
+    const values = Array.from({ length: 21 }, (_, i) => ({
+      id: `id-${i}`,
+      name: `Tag ${i}`,
+      count: 1,
+    }))
+    const selected = values.slice(0, 20).map(value => value.id)
+    await act(async () => {
+      root.render(
+        <FacetFilter
+          field="tags"
+          facets={{ tags: values }}
+          selected={selected}
+          onChange={next => {
+            changed = next
+          }}
+          searchable
+        />
+      )
+    })
+    assert(checkbox('tags', 'id-20').disabled)
+    assert(!checkbox('tags', 'id-0').disabled)
+    await click(checkbox('tags', 'id-0'))
+    assert.strictEqual(changed.length, 19)
+    await change(host.querySelector('[aria-label="搜尋標籤選項"]'), 'no match')
+    assert(checkbox('tags', 'id-1'))
+    assert(!checkbox('tags', 'id-20'))
+  })
+
+  it('keeps results while the native filter disclosure is collapsed', async () => {
+    await mount()
+    const panel = host.querySelector('details')
+    await click(panel.querySelector('summary'))
+    assert.strictEqual(panel.open, false)
+    assert.strictEqual(host.querySelectorAll('article').length, 10)
+    await click(panel.querySelector('summary'))
+    assert.strictEqual(panel.open, true)
   })
 
   it('replaces a failed image with the local fallback', async () => {

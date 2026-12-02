@@ -71,8 +71,20 @@ The `/search` page renders native React result cards in SSR HTML and reuses the
 prefetched Redux cache on client mount. Google CSE is no longer loaded. The page
 supports draft input with IME composition, safe text highlighting, sorting,
 10-result pagination, retryable errors and URL-backed back/forward navigation.
-Existing filter parameters are preserved in navigation links; filter controls,
-suggestions and search history are not connected to the UI yet.
+Filter controls cover categories, writers, tags, content types and publication
+dates. Selections update the URL immediately and reset the page; values within a
+group use OR, groups use AND. Counts come from API facets before pagination and
+exclude their own group's filter. Authors/tags have local lookup within the
+returned facet lists, not remote autocomplete. Selected values remain removable
+with zero results. Active chips support individual removal and clearing all
+filters while retaining the query and sort.
+
+Relative date presets apply immediately; absolute dates are a draft until Apply.
+Invalid/reversed ranges show an error without changing the URL. Dates are inclusive
+Taipei calendar days, and either bound can be omitted. Filters use a native
+collapsible panel, placed above results below desktop width. Browser visual/mobile
+verification is still pending. Suggestions and search history are not connected
+to the UI yet.
 
 `/search` requires `/v2/search` at the configured API origin: upstream errors
 redirect to `/error/500`, not to a mock fallback. The local testing server supplies
@@ -103,9 +115,9 @@ docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @
 docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require ./src/test/setup-search-dom.js --require @babel/register --reporter spec src/components/search/search-interactions.test.js
 ```
 
-The SSR suite has 16 tests, including a real HTTP request through the store,
+The SSR suite has 22 tests, including a real HTTP request through the store,
 data-loader and application rendering middleware (API responses and asset metadata
-are fixtures). The DOM suite has 11 tests and uses the existing jsdom dependency;
+are fixtures). The DOM suite has 24 tests and uses the existing jsdom dependency;
 it does not download or launch a browser. Its bootstrap must be required before
 ReactDOM/Helmet imports, in a separate process from server-only tests. See
 [AGENTS.md](AGENTS.md) for the complete search/popup regression command.
