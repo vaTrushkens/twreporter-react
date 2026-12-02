@@ -83,6 +83,25 @@
 Браузер и запущенные серверы для этих тестов не нужны.
 Команду можно выполнять параллельно с окружением разработки.
 
+### Unit-тесты параметров поиска
+
+Запуск из корня репозитория через PowerShell:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn mocha --require @babel/register --reporter spec src/utils/search-query.test.js src/utils/jai-popup.test.js
+
+Команда проверена: 53 теста прошли, 0 упало
+(40 тестов параметров поиска и 13 регрессионных тестов popup).
+
+Проверяются нормализация и сериализация query parameters, фильтры,
+даты, сортировка, пагинация, Unicode, ключи кэша и сброс страницы
+при изменении критериев. Браузер и запущенные серверы не нужны.
+Это не проверка поискового API или интерфейса поиска.
+
+Проверка новых файлов без автоматического исправления:
+
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn eslint src/constants/search.js src/utils/search-query.js src/utils/search-query.test.js
+    docker compose -f compose.dev.yaml run --rm --no-deps dev yarn prettier --check src/constants/search.js src/utils/search-query.js src/utils/search-query.test.js
+
 ### Ограничения стандартных команд
 
 - yarn test пока только выводит сообщение и не запускает тесты.
